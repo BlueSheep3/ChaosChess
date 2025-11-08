@@ -1,0 +1,22 @@
+[package]
+name = "rust_ext"
+version = "0.1.0"
+edition = "2024"
+authors = ["BlueSheep3"]
+
+[lib]
+crate-type = ["cdylib"]
+
+[features]
+nothreads = ["godot/experimental-wasm-nothreads"]
+
+
+[dependencies.godot]
+version = "0.4"
+features = [
+	"api-4-4",
+	"experimental-wasm",
+	"lazy-function-tables",
+]
+
+[dependencies]

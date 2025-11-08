@@ -1,0 +1,18 @@
+[configuration]
+entry_symbol = "gdext_rust_init"
+compatibility_minimum = 4.4
+reloadable = true
+
+[libraries]
+linux.debug.x86_64 =         "res://../rust/target/debug/librust_ext.so"
+linux.release.x86_64 =       "res://../rust/target/release/librust_ext.so"
+windows.debug.x86_64 =       "res://../rust/target/debug/rust_ext.dll"
+windows.release.x86_64 =     "res://../rust/target/release/rust_ext.dll"
+macos.debug =                "res://../rust/target/debug/librust_ext.dylib"
+macos.release =              "res://../rust/target/release/librust_ext.dylib"
+macos.debug.arm64 =          "res://../rust/target/debug/librust_ext.dylib"
+macos.release.arm64 =        "res://../rust/target/release/librust_ext.dylib"
+web.debug.threads.wasm32 =   "res://../rust/target/wasm32-unknown-emscripten/debug/rust_ext.wasm"
+web.release.threads.wasm32 = "res://../rust/target/wasm32-unknown-emscripten/release/rust_ext.wasm"
+web.debug.wasm32 =           "res://../rust/target/wasm32-unknown-emscripten/debug/rust_ext.wasm"
+web.release.wasm32 =         "res://../rust/target/wasm32-unknown-emscripten/release/rust_ext.wasm"

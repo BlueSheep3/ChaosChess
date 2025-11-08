@@ -1,0 +1,29 @@
+#![forbid(unsafe_op_in_unsafe_fn)]
+#![forbid(clippy::multiple_unsafe_ops_per_block)]
+#![deny(clippy::undocumented_unsafe_blocks)]
+#![warn(clippy::collection_is_never_read)]
+#![warn(clippy::use_self)]
+#![warn(clippy::explicit_iter_loop)]
+#![warn(clippy::suspicious_operation_groupings)]
+#![warn(clippy::wildcard_imports)]
+#![warn(clippy::enum_glob_use)]
+#![warn(clippy::infinite_loop)]
+#![warn(clippy::suspicious_to_owned)]
+#![warn(clippy::unused_trait_names)]
+
+use godot::{
+	init::{ExtensionLibrary, gdextension},
+	prelude::*,
+};
+
+struct RustExtension;
+
+#[gdextension]
+// SAFETY: The example mentioned in `ExtensionLibrary` does this
+unsafe impl ExtensionLibrary for RustExtension {}
+
+#[derive(GodotClass)]
+#[class(init, base = Node)]
+struct Root {
+	base: Base<Node>,
+}
