@@ -1,0 +1,52 @@
+use std::fmt::{self, Debug, Display};
+
+mod internals {
+	use crate::logic::BOARD_LEN;
+	use std::hint::assert_unchecked;
+
+	// guaranteed to be in bounds
+	#[derive(Clone, Copy, PartialEq, Eq)]
+	pub struct Pos {
+		x: u8,
+		y: u8,
+	}
+
+	impl Pos {
+		#[inline(always)]
+		pub fn x(self) -> u8 {
+			// SAFETY: This expresses a guarantee that Pos has.
+			// This is just here so that the compiler understand this guarantee properly.
+			unsafe { assert_unchecked((self.x as usize) < BOARD_LEN) }
+			self.x
+		}
+
+		#[inline(always)]
+		pub fn y(self) -> u8 {
+			// SAFETY: This expresses a guarantee that Pos has.
+			// This is just here so that the compiler understand this guarantee properly.
+			unsafe { assert_unchecked((self.y as usize) < BOARD_LEN) }
+			self.y
+		}
+
+		pub fn new(x: u8, y: u8) -> Option<Self> {
+			((x as usize) < BOARD_LEN && (y as usize) < BOARD_LEN).then_some(Self { x, y })
+		}
+
+		pub const fn new_const<const X: u8, const Y: u8>() -> Self {
+			const { assert!((X as usize) < BOARD_LEN && (Y as usize) < BOARD_LEN) }
+			Self { x: X, y: Y }
+		}
+	}
+}
+pub use internals::Pos;
+
+impl Display for Pos {
+	fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+		write!(f, "{}{}", (self.x() + b'a') as char, self.y())
+	}
+}
+impl Debug for Pos {
+	fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+		<Self as Display>::fmt(self, f)
+	}
+}
