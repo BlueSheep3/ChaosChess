@@ -39,8 +39,10 @@ pub enum PlayerColor {
 #[derive(Debug, Clone)]
 pub enum Action {
 	Move {
-		added_on_turn_start: bool, /* optional: bool */
+		added_on_turn_start: bool,
+		// optional: bool,
 	},
+	Promote, // TODO actually implement this correctly
 }
 
 pub enum MoveResponse {
@@ -83,6 +85,8 @@ impl GameState {
 		self.board = new_board;
 
 		self.actions.remove(0);
+
+		// TODO if a piece is in a position to promote, insert the Promote Action at index 0 here
 
 		if self.actions.is_empty() {
 			self.turn_counter += 1;

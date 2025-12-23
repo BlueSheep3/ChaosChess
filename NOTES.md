@@ -125,6 +125,11 @@ In those cases you should specify which `spaces` can `block` the `move`.
 `kind of X`: The answer to: "is `X` a pawn, knight, ...?".\
 `has_moved of X`: Whether `X` has performed a `move`.
 
+Note that each piece on the board is associated with a `piece id`, meaning you should really
+think about them being `instances of pieces`, instead of just pieces.
+For example, it may be possible to tell the difference between a board and that
+same board but with 2 identical pawns swapped.
+
 Usually, a piece's value is described by the following table, but rules may change this.
 ```
 pawn: 1,
@@ -175,13 +180,12 @@ This involves skipping all remaining `actions` to get to the end of the current 
 `en passant`:\
 There is a special `en passant pos`, which is placed when you move a pawn forward
 by 2 and cleared at the end of the opposite player's turn.
+The `en passant pos` also stores the `piece id` of the pawn that moved forward by 2.
 A `move` to an `en passant pos` is counted as a `take` if you are `moving` a pawn
-and the `en passant pos` is not `empty` and that pawn could `take`
-at that `en passant pos` if the `space` below
-(meaning opposite the direction that pawns of the opposite color normally move)
-were cloned to the `en passant pos`.
-If the `space` below is not `empty`, then `taking` under those conditions
-will usually result in `killing` that `piece`.
+and the `en passant pos` is `empty` and that pawn could `take`
+at that `en passant pos` if the `piece` corresponding to the associated `piece id`
+was `cloned` to the `en passant pos`. (a clone creates an identical `piece` with a new `id`)
+This will usually result in the `piece` associated with the `en passant pos` to be `killed`.
 
 When a pawn could `take` at that position if there was a piece (currently unspecified which one)
 at that position with the opposite color (opposite of gray is gray???) and has_moved being false,
@@ -197,9 +201,11 @@ if there was a king with the opponent's color and has_moved = true at that `pos`
 If you do a `take` to a `castle en passant pos` you trigger a `win`.
 
 `promotion`:\
-After every `action`, all pawns of that player that are on the last rank
+After every `action` (maybe only moves?), all pawns of that player that are on the last rank
 will trigger a `promotion`, where that player will usually get a free choice
 of which `piece` to `promote` to.
+This is done by inserting the `promote action` as being the next action,
+meaning that the `promotion` will not happen in the same `action` as the `move action`.
 The `promotion` will only change the `kind` of the `piece`
 and the list of `pieces` you can normally promote to are:
 queen, knight, bishop, rook.

@@ -13,7 +13,7 @@
 
 mod logic;
 
-use self::logic::{Move, MoveResponse, Pos};
+use self::logic::{Action, Move, MoveResponse, Pos};
 use godot::{
 	init::{ExtensionLibrary, gdextension},
 	prelude::*,
@@ -37,14 +37,23 @@ impl INode for Root {
 	fn ready(&mut self) {
 		let rng = ChaCha12Rng::from_rng(&mut rand::rng());
 		let mut gamestate = logic::GameState::new_standard(3, rng);
-		let mov = Move::new(Pos::new_const::<4, 1>(), Pos::new_const::<4, 3>());
 
-		if let Some(response) = gamestate.try_move(mov)
-			&& let MoveResponse::NewTurn { rerolls } = response
-		{
-			for _reroll in rerolls {
-				// TODO actually get player input
-				gamestate.reroll_rule(0);
+		match gamestate.current_action() {
+			Action::Move {
+				added_on_turn_start: _,
+			} => {
+				let mov = Move::new(Pos::new_const::<4, 1>(), Pos::new_const::<4, 3>());
+				if let Some(response) = gamestate.try_move(mov)
+					&& let MoveResponse::NewTurn { rerolls } = response
+				{
+					for _reroll in rerolls {
+						// TODO actually get player input
+						gamestate.reroll_rule(0);
+					}
+				}
+			}
+			Action::Promote => {
+				todo!()
 			}
 		}
 	}

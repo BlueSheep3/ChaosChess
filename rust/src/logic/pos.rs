@@ -13,7 +13,7 @@ mod internals {
 
 	impl Pos {
 		#[inline(always)]
-		pub fn x(self) -> u8 {
+		pub const fn x(self) -> u8 {
 			// SAFETY: This expresses a guarantee that Pos has.
 			// This is just here so that the compiler understand this guarantee properly.
 			unsafe { assert_unchecked((self.x as usize) < BOARD_LEN) }
@@ -21,15 +21,19 @@ mod internals {
 		}
 
 		#[inline(always)]
-		pub fn y(self) -> u8 {
+		pub const fn y(self) -> u8 {
 			// SAFETY: This expresses a guarantee that Pos has.
 			// This is just here so that the compiler understand this guarantee properly.
 			unsafe { assert_unchecked((self.y as usize) < BOARD_LEN) }
 			self.y
 		}
 
-		pub fn new(x: u8, y: u8) -> Option<Self> {
-			((x as usize) < BOARD_LEN && (y as usize) < BOARD_LEN).then_some(Self { x, y })
+		pub const fn new(x: u8, y: u8) -> Option<Self> {
+			if (x as usize) < BOARD_LEN && (y as usize) < BOARD_LEN {
+				Some(Self { x, y })
+			} else {
+				None
+			}
 		}
 
 		pub const fn new_const<const X: u8, const Y: u8>() -> Self {
