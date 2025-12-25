@@ -63,7 +63,7 @@ except when a rule says that it's not.
 `move`: A player deciding to `relocate` a piece.\
 `walk`: A `move` that goes to a `pos` that was empty before the `move`.\
 `take`: A `move` that goes to a `pos` that was not empty before the `move`
-or is an `en passant pos` (including `castle en passant pos`).
+or is an `en passant pos` or `danger pos`.
 (This usually results in the piece getting `killed`)\
 `kill` or `die`: The action of a `piece` being removed from the `board`.\
 `forgetting`: Removing a `piece` from the board without triggering any events.
@@ -80,6 +80,9 @@ invariant:\
 A `walk` cannot **directly** trigger a `kill`.\
 Note that a `take` may not trigger a `kill`.\
 It's also possible to take an `empty space`.
+
+invariant:\
+A `kill` must leave the space where the `piece` was empty.
 
 `block`: The fact that a `move` is not `valid` due to a `piece` being in the way,
 either on the line you are moving along, or at the end when performing a `walk`.\
@@ -162,13 +165,13 @@ Free choice by the player that pawn belongs to if not specified.\
 `castle`: The king and rook moving together. The king moves first, and then the rook moves.
 These positions must usually be empty, but these moves can still take.\
 `win`: something that would end the game.
-This is usually `killing` the king or `taking` at a `castle en passant pos`.
+This is usually `killing` the king or `taking` at a `danger pos`.
 
 When is a `kill` triggered?\
 The most common `kill` trigger is usually a normal `take`, but it can also happen when `taking`
 to an `en passant pos`, which will `kill` the `piece` 1 pos over in the direction that
 the opponent's pawns `walk` (ignoring rule changes).\
-`taking` at a `castle en passant pos` will not trigger a `kill`, but will simply `win`.
+`taking` at a `danger pos` will not trigger a `kill`, but will simply `win`.
 In this case, you are `taking` an `empty space`.
 
 invariant:\
@@ -193,12 +196,12 @@ then that pawn can `move` to that position as a `possible move`.\
 This typically results in a `walk` (even if the pawn can't `walk`),
 but may sometimes end up being a `take`.
 
-`castle en passant`:\
-There is a special `castle en passant pos`, which is placed when you castle,
+`danger pos`:\
+There is a special `danger pos`, which is placed when you castle,
 and cleared at the end of the opposite player's turn.
-A `move` to a `castle en passant pos` is counted as a `take` if that `move` could `take`
+A `move` to a `danger pos` is counted as a `take` if that `move` could `take`
 if there was a king with the opponent's color and has_moved = true at that `pos`.
-If you do a `take` to a `castle en passant pos` you trigger a `win`.
+If you do a `take` to a `danger pos` you trigger a `win`.
 
 `promotion`:\
 After every `action` (maybe only moves?), all pawns of that player that are on the last rank

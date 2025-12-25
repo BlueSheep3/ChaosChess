@@ -3,25 +3,37 @@ use super::{
 	piece::{Piece, PieceColor, PieceKind},
 	pos::Pos,
 };
+use std::mem;
 
 #[derive(Debug, Clone)]
 pub struct Board {
 	pub pieces: Pieces,
 
-	en_passant: Vec<(usize, Pos)>,
-	// required to make castling through a pos that is in check illegal
-	castle_en_passant: Vec<Pos>,
+	// en passant positions that can be used right now
+	active_en_passant: Vec<(usize, Pos)>,
+	active_danger_pos: Vec<Pos>,
+
+	// en passant positions that will replace the active ones, once this turn ends
+	future_en_passant: Vec<(usize, Pos)>,
+	future_danger_pos: Vec<Pos>,
 }
 
 impl Board {
-	pub fn new_empty() -> Self {
+	pub fn from_pieces(pieces: Pieces) -> Self {
 		Self {
-			pieces: Pieces::default(),
-			en_passant: Vec::new(),
-			castle_en_passant: Vec::new(),
+			pieces,
+			active_en_passant: Vec::new(),
+			active_danger_pos: Vec::new(),
+			future_en_passant: Vec::new(),
+			future_danger_pos: Vec::new(),
 		}
 	}
 
+	pub fn new_empty() -> Self {
+		Self::from_pieces(Pieces::default())
+	}
+
+	#[rustfmt::skip]
 	pub fn new_standard() -> Self {
 		use PieceKind::{Bishop as B, King as K, Knight as N, Pawn as P, Queen as Q, Rook as R};
 
@@ -30,17 +42,37 @@ impl Board {
 
 		for x in 0..8 {
 			let kind = piece_kinds[x as usize];
-			let _ = pieces.add_piece(Pos::new(x, 0).unwrap(), Piece::white(kind));
-			let _ = pieces.add_piece(Pos::new(x, 1).unwrap(), Piece::white(P));
-			let _ = pieces.add_piece(Pos::new(x, 6).unwrap(), Piece::black(P));
-			let _ = pieces.add_piece(Pos::new(x, 7).unwrap(), Piece::black(kind));
+			pieces.add_piece(Pos::new(x, 0).unwrap(), Piece::white(kind)).unwrap();
+			pieces.add_piece(Pos::new(x, 1).unwrap(), Piece::white(P)).unwrap();
+			pieces.add_piece(Pos::new(x, 6).unwrap(), Piece::black(P)).unwrap();
+			pieces.add_piece(Pos::new(x, 7).unwrap(), Piece::black(kind)).unwrap();
 		}
 
-		Self {
-			pieces,
-			en_passant: Vec::new(),
-			castle_en_passant: Vec::new(),
-		}
+		Self::from_pieces(pieces)
+	}
+
+	pub fn remove_active_en_passant_at(&mut self, pos: Pos) -> Option<usize> {
+		let index = self.active_en_passant.iter().position(|ep| ep.1 == pos)?;
+		Some(self.active_en_passant.remove(index).0)
+	}
+
+	pub fn remove_active_danger_pos_at(&mut self, pos: Pos) -> Option<()> {
+		let index = self.active_danger_pos.iter().position(|ep| *ep == pos)?;
+		self.active_danger_pos.remove(index);
+		Some(())
+	}
+
+	pub fn push_future_en_passant(&mut self, new_id: usize, new_pos: Pos) {
+		self.future_en_passant.push((new_id, new_pos));
+	}
+
+	pub fn push_future_danger_pos(&mut self, new_pos: Pos) {
+		self.future_danger_pos.push(new_pos);
+	}
+
+	pub fn move_future_special_pos_to_active(&mut self) {
+		self.active_en_passant = mem::take(&mut self.future_en_passant);
+		self.active_danger_pos = mem::take(&mut self.future_danger_pos);
 	}
 }
 
@@ -52,7 +84,7 @@ mod pieces_internals {
 	#[derive(Debug, Clone, Default)]
 	pub struct Pieces {
 		id_lookup: HashMap<usize, (Pos, Piece)>,
-		pos_to_id: [[Option<usize>; BOARD_LEN]; BOARD_LEN],
+		pos_to_id: Box<[[Option<usize>; BOARD_LEN]; BOARD_LEN]>,
 		next_piece_id: usize,
 	}
 
@@ -71,26 +103,29 @@ mod pieces_internals {
 
 	impl Pieces {
 		#[must_use]
-		pub fn add_piece<'a>(&'a mut self, pos: Pos, piece: Piece) -> Option<PieceInstMut<'a>> {
-			let id = &mut self.pos_to_id[pos.y() as usize][pos.x() as usize]?;
-			*id = self.next_piece_id;
+		pub fn add_piece(&mut self, pos: Pos, piece: Piece) -> Option<PieceInstMut<'_>> {
+			let id = &mut self.pos_to_id[pos.y() as usize][pos.x() as usize];
+			if id.is_some() {
+				return None;
+			}
+			let id = *id.insert(self.next_piece_id);
 			self.next_piece_id += 1;
 
-			self.id_lookup.insert(*id, (pos, piece));
+			self.id_lookup.insert(id, (pos, piece));
 			Some(PieceInstMut {
 				id_lookup: &mut self.id_lookup,
 				pos_to_id: &mut self.pos_to_id,
-				this_id: *id,
+				this_id: id,
 			})
 		}
 
-		pub fn get<'a>(&'a self, pos: Pos) -> Option<PieceInst<'a>> {
+		pub fn get(&self, pos: Pos) -> Option<PieceInst<'_>> {
 			let id = self.pos_to_id[pos.y() as usize][pos.x() as usize]?;
 			let pos_piece = self.id_lookup.get(&id).unwrap();
 			Some(PieceInst { pos_piece, id })
 		}
 
-		pub fn get_mut<'a>(&'a mut self, pos: Pos) -> Option<PieceInstMut<'a>> {
+		pub fn get_mut(&mut self, pos: Pos) -> Option<PieceInstMut<'_>> {
 			let id = self.pos_to_id[pos.y() as usize][pos.x() as usize]?;
 			Some(PieceInstMut {
 				id_lookup: &mut self.id_lookup,
@@ -99,12 +134,12 @@ mod pieces_internals {
 			})
 		}
 
-		pub fn by_id<'a>(&'a self, id: usize) -> Option<PieceInst<'a>> {
+		pub fn by_id(&self, id: usize) -> Option<PieceInst<'_>> {
 			let pos_piece = self.id_lookup.get(&id)?;
 			Some(PieceInst { pos_piece, id })
 		}
 
-		pub fn by_id_mut<'a>(&'a mut self, id: usize) -> Option<PieceInstMut<'a>> {
+		pub fn by_id_mut(&mut self, id: usize) -> Option<PieceInstMut<'_>> {
 			if !self.id_lookup.contains_key(&id) {
 				return None;
 			}
@@ -139,6 +174,14 @@ mod pieces_internals {
 			if let Some(piece) = piece {
 				self.add_piece(b, piece).unwrap();
 			}
+		}
+
+		pub fn clone_id_to(&mut self, id: usize, to: Pos) -> Option<PieceInstMut<'_>> {
+			if self.get(to).is_some() {
+				return None;
+			}
+			let piece = self.by_id(id)?.piece();
+			self.add_piece(to, piece)
 		}
 	}
 

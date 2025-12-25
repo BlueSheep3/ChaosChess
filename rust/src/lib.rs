@@ -13,7 +13,7 @@
 
 mod logic;
 
-use self::logic::{Action, Move, MoveResponse, Pos};
+use self::logic::{Action, ActionResponse, GameState, Move, Pos};
 use godot::{
 	init::{ExtensionLibrary, gdextension},
 	prelude::*,
@@ -32,28 +32,64 @@ struct Root {
 	base: Base<Node>,
 }
 
-#[godot_api]
-impl INode for Root {
-	fn ready(&mut self) {
-		let rng = ChaCha12Rng::from_rng(&mut rand::rng());
-		let mut gamestate = logic::GameState::new_standard(3, rng);
+#[derive(GodotClass)]
+#[class(init, base = Node)]
+struct GameHandler {
+	#[init(val = GameState::new_standard(3, ChaCha12Rng::from_rng(&mut rand::rng())))]
+	gamestate: GameState,
 
-		match gamestate.current_action() {
+	base: Base<Node>,
+}
+
+#[godot_api]
+impl INode for GameHandler {
+	fn ready(&mut self) {
+		godot_print!("{:?}", self.gamestate);
+		// TEMP temporary code for testing
+		// you should call this with user input every time the user can do something
+		self.handle_current_action();
+	}
+}
+
+impl GameHandler {
+	fn handle_current_action(&mut self) {
+		match self.gamestate.current_action() {
 			Action::Move {
 				added_on_turn_start: _,
 			} => {
 				let mov = Move::new(Pos::new_const::<4, 1>(), Pos::new_const::<4, 3>());
-				if let Some(response) = gamestate.try_move(mov)
-					&& let MoveResponse::NewTurn { rerolls } = response
-				{
-					for _reroll in rerolls {
-						// TODO actually get player input
-						gamestate.reroll_rule(0);
-					}
+				match self.gamestate.try_move(mov) {
+					Some(response) => self.handle_action_response(response),
+					None => godot_warn!("cannot make the move {mov:?}"),
 				}
 			}
-			Action::Promote => {
-				todo!()
+			Action::Promote {
+				id_to_promote,
+				options,
+			} => {
+				// TODO get player input
+				let choice = options[0];
+				let response = self.gamestate.promote(choice);
+				self.handle_action_response(response);
+			}
+		}
+	}
+
+	fn handle_action_response(&mut self, response: ActionResponse) {
+		match response {
+			ActionResponse::SameTurn => (),
+			ActionResponse::NewTurn { rerolls } => {
+				for _reroll in rerolls {
+					// TODO actually get player input
+					self.gamestate.reroll_rule(0);
+				}
+			}
+			ActionResponse::GameEnd { win_color } => {
+				match win_color {
+					Some(color) => godot_print!("{color:?} wins!"),
+					None => godot_print!("Stalemate!"),
+				}
+				// TODO actually trigger some visuals for winning
 			}
 		}
 	}

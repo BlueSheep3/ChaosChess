@@ -6,7 +6,7 @@ mod rule;
 
 pub use self::{mov::Move, pos::Pos};
 
-use self::{board::Board, rule::RuleSet};
+use self::{board::Board, piece::PieceKind, rule::RuleSet};
 use rand_chacha::ChaCha12Rng;
 use std::fmt::Debug;
 
@@ -36,18 +36,25 @@ pub enum PlayerColor {
 	Black,
 }
 
+type WinState = Option<PlayerColor>;
+
 #[derive(Debug, Clone)]
 pub enum Action {
 	Move {
 		added_on_turn_start: bool,
 		// optional: bool,
 	},
-	Promote, // TODO actually implement this correctly
+	Promote {
+		id_to_promote: usize,
+		// options must never be empty
+		options: Vec<PieceKind>,
+	},
 }
 
-pub enum MoveResponse {
+pub enum ActionResponse {
 	SameTurn,
 	NewTurn { rerolls: Vec<PlayerColor> },
+	GameEnd { win_color: Option<PlayerColor> },
 }
 
 impl GameState {
@@ -77,18 +84,55 @@ impl GameState {
 		&self.actions[0]
 	}
 
+	pub fn rules_count(&self) -> usize {
+		self.rules.count()
+	}
+
+	pub fn reroll_rule(&mut self, index: usize) {
+		self.rules.reroll_rule(index, &mut self.rng);
+	}
+
 	// does not mutate self, if None is returned
-	pub fn try_move(&mut self, mov: Move) -> Option<MoveResponse> {
+	pub fn try_move(&mut self, mov: Move) -> Option<ActionResponse> {
 		assert!(matches!(self.current_action(), Action::Move { .. }));
 
-		let new_board = mov::try_move(self.board.clone(), &self.rules, mov)?;
-		self.board = new_board;
+		self.board = mov::try_move(self.board.clone(), mov, &self.rules)?;
 
 		self.actions.remove(0);
 
 		// TODO if a piece is in a position to promote, insert the Promote Action at index 0 here
 
+		Some(self.maybe_goto_next_turn())
+	}
+
+	pub fn promote(&mut self, promotion_choice: PieceKind) -> ActionResponse {
+		let Action::Promote {
+			id_to_promote,
+			options,
+		} = self.current_action()
+		else {
+			panic!("tried to promote while the current action was not Promote");
+		};
+		assert!(options.contains(&promotion_choice));
+
+		self.board
+			.pieces
+			.by_id_mut(*id_to_promote)
+			.expect("piece to promote should exist")
+			.piece_mut()
+			.kind = promotion_choice;
+		self.actions.remove(0);
+
+		// does it make sense to check for promotion again here?
+		// it could lead to an infinite loop of always promoting to something
+
+		self.maybe_goto_next_turn()
+	}
+
+	fn maybe_goto_next_turn(&mut self) -> ActionResponse {
 		if self.actions.is_empty() {
+			self.board.move_future_special_pos_to_active();
+
 			self.turn_counter += 1;
 			let mut rerolls = Vec::new();
 			if self.turn_counter % 8 == 7 {
@@ -98,18 +142,10 @@ impl GameState {
 			}
 			self.actions = get_new_turn_actions(&self.rules);
 
-			Some(MoveResponse::NewTurn { rerolls })
+			ActionResponse::NewTurn { rerolls }
 		} else {
-			Some(MoveResponse::SameTurn)
+			ActionResponse::SameTurn
 		}
-	}
-
-	pub fn rules_count(&self) -> usize {
-		self.rules.count()
-	}
-
-	pub fn reroll_rule(&mut self, index: usize) {
-		self.rules.reroll_rule(index, &mut self.rng);
 	}
 }
 

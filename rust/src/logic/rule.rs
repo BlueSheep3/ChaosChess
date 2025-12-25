@@ -11,7 +11,7 @@ impl RuleSet {
 	}
 
 	pub fn new(count: usize, rng: &mut ChaCha12Rng) -> Self {
-		if count > RULE_COUNT {
+		if count > MAX_RULE_COUNT {
 			panic!("too many rules: cannot create a ruleset with {count} rules");
 		}
 
@@ -52,10 +52,10 @@ macro_rules! rules {
 			$($ident,)*
 		}
 
-		const RULE_COUNT: usize = [$(Rule::$ident,)*].len();
+		const MAX_RULE_COUNT: usize = [$(Rule::$ident,)*].len();
 
 		fn get_random_rule(rng: &mut ChaCha12Rng) -> Rule {
-			let id = (rng.next_u64() % RULE_COUNT as u64) as u16;
+			let id = (rng.next_u64() % MAX_RULE_COUNT as u64) as u16;
 
 			match id {
 				$($id => Rule::$ident,)*
@@ -68,4 +68,5 @@ macro_rules! rules {
 rules! {
 	[0, Foo];
 	[1, Bar];
+	[2, Baz];
 }

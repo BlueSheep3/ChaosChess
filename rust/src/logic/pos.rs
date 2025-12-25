@@ -44,9 +44,17 @@ mod internals {
 }
 pub use internals::Pos;
 
+impl Pos {
+	pub fn add(self, [ox, oy]: [i32; 2]) -> Option<Self> {
+		let x = u8::try_from(self.x() as i32 + ox).ok()?;
+		let y = u8::try_from(self.y() as i32 + oy).ok()?;
+		Self::new(x, y)
+	}
+}
+
 impl Display for Pos {
 	fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-		write!(f, "{}{}", (self.x() + b'a') as char, self.y())
+		write!(f, "{}{}", (self.x() + b'a') as char, self.y() + 1)
 	}
 }
 impl Debug for Pos {

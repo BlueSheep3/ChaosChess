@@ -1,3 +1,5 @@
 [gd_scene format=3 uid="uid://bh68invhbl2xl"]
 
 [node name="Root" type="Root"]
+
+[node name="GameHandler" type="GameHandler" parent="."]

@@ -1,6 +1,6 @@
 [package]
-name = "rust_ext"
-version = "0.1.0"
+name = "rustext"
+version = "0.0.0"
 edition = "2024"
 authors = ["BlueSheep3"]
 
@@ -14,7 +14,7 @@ nothreads = ["godot/experimental-wasm-nothreads"]
 [dependencies.godot]
 version = "0.4"
 features = [
-	"api-4-4",
+	"api-4-5",
 	"experimental-wasm",
 	"lazy-function-tables",
 ]
