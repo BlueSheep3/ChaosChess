@@ -19,6 +19,8 @@ pub enum PieceKind {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PieceColor {
+	// the variant "Gray" may be added in the future,
+	// if a piece that belongs to neither player gets added
 	White,
 	Black,
 }
@@ -55,5 +57,42 @@ impl Piece {
 			PieceKind::Queen => PieceValue::Nat(9),
 			PieceKind::King => PieceValue::Infinity,
 		}
+	}
+
+	pub const fn to_fen_char(self) -> char {
+		let lowercase = match self.kind {
+			PieceKind::Pawn => 'p',
+			PieceKind::Knight => 'n',
+			PieceKind::Bishop => 'b',
+			PieceKind::Rook => 'r',
+			PieceKind::Queen => 'q',
+			PieceKind::King => 'k',
+		};
+		match self.color {
+			PieceColor::White => lowercase.to_ascii_uppercase(),
+			PieceColor::Black => lowercase,
+		}
+	}
+
+	pub const fn from_fen_char(c: char, has_moved: bool) -> Option<Self> {
+		let kind = match c.to_ascii_lowercase() {
+			'p' => PieceKind::Pawn,
+			'n' => PieceKind::Knight,
+			'b' => PieceKind::Bishop,
+			'r' => PieceKind::Rook,
+			'q' => PieceKind::Queen,
+			'k' => PieceKind::King,
+			_ => return None,
+		};
+		let color = if c.is_uppercase() {
+			PieceColor::White
+		} else {
+			PieceColor::Black
+		};
+		Some(Self {
+			kind,
+			color,
+			has_moved,
+		})
 	}
 }

@@ -1,4 +1,7 @@
-use std::fmt::{self, Debug, Display};
+use std::{
+	fmt::{self, Debug, Display},
+	str::FromStr,
+};
 
 mod internals {
 	use crate::logic::BOARD_LEN;
@@ -49,6 +52,13 @@ impl Pos {
 		let x = u8::try_from(self.x() as i32 + ox).ok()?;
 		let y = u8::try_from(self.y() as i32 + oy).ok()?;
 		Self::new(x, y)
+	}
+
+	pub fn strict_add(self, offset: [i32; 2]) -> Self {
+		match self.add(offset) {
+			Some(pos) => pos,
+			None => panic!("adding {offset:?} to {self} resulted in an out of bounds position"),
+		}
 	}
 }
 

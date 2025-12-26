@@ -63,7 +63,7 @@ except when a rule says that it's not.
 `move`: A player deciding to `relocate` a piece.\
 `walk`: A `move` that goes to a `pos` that was empty before the `move`.\
 `take`: A `move` that goes to a `pos` that was not empty before the `move`
-or is an `en passant pos` or `danger pos`.
+or when `taking` a `link` (see the section on `links`)
 (This usually results in the piece getting `killed`)\
 `kill` or `die`: The action of a `piece` being removed from the `board`.\
 `forgetting`: Removing a `piece` from the board without triggering any events.
@@ -72,7 +72,7 @@ When saying that a piece can `move` to a certain `pos`, this implies that
 it can `walk` to that `pos` and `take` to that `pos`,
 depending on what is at that `pos`.
 
-`walking` to an `en passant pos` does not trigger a `kill`.\
+`walking` to a `linked pos` does not trigger a `kill`.\
 This means that if both a `walk` and a `take` are possible,
 the `take` will take priority and it will not be counted as a `walk`.
 
@@ -86,14 +86,14 @@ A `kill` must leave the space where the `piece` was empty.
 
 `block`: The fact that a `move` is not `valid` due to a `piece` being in the way,
 either on the line you are moving along, or at the end when performing a `walk`.\
-`jumping`: A `move` that cannot be `blocked`. `jump` may be combined with `walk` or `take`
-(for example: a knight may do a `jumping take`).\
+`jumping`: A `move` that cannot be `blocked` (except at the end if this is a `walk`).
+`jump` may be combined with `walk` or `take` (for example: a knight may do a `jumping take`).\
 `grounded`: A `move` that can be `blocked`.
 
 For example:\
 If the rule "taking a piece of lower value means your piece dies" is active,
 and there is a white pawn on `a1` and a black pawn on `b2`.\
-The white player may make the `move`: `a1 -> b1`.
+The white player may make the `move`: `a1 -> b2`.
 This means the `a1` pawn `takes` the `b2` pawn, resulting in the `b2` pawn `dying`.
 Due to the rule, this causes the pawn that was on `a1` (but is now on `b2`) to `die`.
 
@@ -106,8 +106,7 @@ relocation:\
 `relocation` may sometimes be done by rules to not trigger
 any events caused by `moves`, but a `move` is a much more common action.
 Note that a `move` is always a `relocation`.
-What should happen when a `piece` is `relocated` to another `piece` must
-always be specified.
+What should happen when a `piece` is `relocated` to another `piece` must always be specified.
 
 grounded:\
 for some `moves`, it might not be obvious under what conditions they get `blocked`.
@@ -124,14 +123,17 @@ In those cases you should specify which `spaces` can `block` the `move`.
 `black piece`: A `piece` that can (usually, but not always) be moved by the black player.\
 `gray piece`: A `piece` that is neither `white` nor `black`.\
 `color`: Who this piece belongs to. aka: "is this a white/black/gray/etc. piece?"\
-`value of X`: An number (including infinity) assigned to the piece `X`.\
+`value of X`: A number (including infinity) assigned to the piece `X`.\
 `kind of X`: The answer to: "is `X` a pawn, knight, ...?".\
 `has_moved of X`: Whether `X` has performed a `move`.
 
 Note that each piece on the board is associated with a `piece id`, meaning you should really
-think about them being `instances of pieces`, instead of just pieces.
-For example, it may be possible to tell the difference between a board and that
-same board but with 2 identical pawns swapped.
+think about them being `instances of pieces`, instead of just `pieces`.
+For example, a castle can still work, even if the rook was turned into a bishop in between
+when you decided to castle and when the actual relocation happened, because the bishop
+has the same `id` as the rook previously had.
+The `id` should only ever be important during an `action`.
+Starting on a board which is only different via the pieces `ids` should be impossible to tell.
 
 Usually, a piece's value is described by the following table, but rules may change this.
 ```
@@ -157,51 +159,24 @@ This makes it difficult to say what should happen when a rule simply says:
 Sometimes a `move` may actually refer to the offset in position,
 and not the absolute starting and ending positions.
 
-`possible moves of X`: The list of `moves` that `X` could do, under best circumstances.\
+`possible moves of X`: The list of `moves` that `X` could do, if you ignore other pieces on the board.\
 `valid moves of X`: The list of `moves` that `X` can do when ignoring checks and checkmates.\
 `legal moves of X`: The list of `moves` that `X` can actually do.
-`promotion`: The act of changing the kind of a pawn to something else.
+`promotion`: The act of changing the kind of a pawn to something else (this preserves its `id`).
 Free choice by the player that pawn belongs to if not specified.\
 `castle`: The king and rook moving together. The king moves first, and then the rook moves.
 These positions must usually be empty, but these moves can still take.\
 `win`: something that would end the game.
-This is usually `killing` the king or `taking` at a `danger pos`.
+This is usually `killing` the king (more generally, `killing` a `piece` with infinite `value`).
 
 When is a `kill` triggered?\
 The most common `kill` trigger is usually a normal `take`, but it can also happen when `taking`
-to an `en passant pos`, which will `kill` the `piece` 1 pos over in the direction that
-the opponent's pawns `walk` (ignoring rule changes).\
-`taking` at a `danger pos` will not trigger a `kill`, but will simply `win`.
-In this case, you are `taking` an `empty space`.
+to a `linked pos`, which will `kill` the `piece` associated with that `link`.\
 
 invariant:\
-if a `move` is `valid` and on the next `turn` there does not exist a sequence of
-`actions` that are all `valid` and `win` or trigger some other event that is explicitly
-`illegal` (on your behalf), then that move is usually `legal`.\
+If a `move` is `valid` and on the next `turn` there does not exist a sequence of
+`actions` that are all `valid` and `win`, then that move is usually `legal`.\
 This involves skipping all remaining `actions` to get to the end of the current `turn`.
-
-`en passant`:\
-There is a special `en passant pos`, which is placed when you move a pawn forward
-by 2 and cleared at the end of the opposite player's turn.
-The `en passant pos` also stores the `piece id` of the pawn that moved forward by 2.
-A `move` to an `en passant pos` is counted as a `take` if you are `moving` a pawn
-and the `en passant pos` is `empty` and that pawn could `take`
-at that `en passant pos` if the `piece` corresponding to the associated `piece id`
-was `cloned` to the `en passant pos`. (a clone creates an identical `piece` with a new `id`)
-This will usually result in the `piece` associated with the `en passant pos` to be `killed`.
-
-When a pawn could `take` at that position if there was a piece (currently unspecified which one)
-at that position with the opposite color (opposite of gray is gray???) and has_moved being false,
-then that pawn can `move` to that position as a `possible move`.\
-This typically results in a `walk` (even if the pawn can't `walk`),
-but may sometimes end up being a `take`.
-
-`danger pos`:\
-There is a special `danger pos`, which is placed when you castle,
-and cleared at the end of the opposite player's turn.
-A `move` to a `danger pos` is counted as a `take` if that `move` could `take`
-if there was a king with the opponent's color and has_moved = true at that `pos`.
-If you do a `take` to a `danger pos` you trigger a `win`.
 
 `promotion`:\
 After every `action` (maybe only moves?), all pawns of that player that are on the last rank
@@ -210,8 +185,7 @@ of which `piece` to `promote` to.
 This is done by inserting the `promote action` as being the next action,
 meaning that the `promotion` will not happen in the same `action` as the `move action`.
 The `promotion` will only change the `kind` of the `piece`
-and the list of `pieces` you can normally promote to are:
-queen, knight, bishop, rook.
+and the list of `pieces` you can normally promote to are: queen, knight, rook, bishop.
 
 For exmaple:
 
@@ -219,6 +193,31 @@ If a rule says "you may move `X`, ignoring legality", then you can move `X`,
 even if that move would put your king in check.
 
 If a rule says "rook moves ignore validity", then you can move a rook through another piece.
+
+
+## Links
+
+A `linked pos` is a `pos` associated with a `piece id`.
+You can `take` at a `link` and that will `kill` the associated `piece` as well.
+Both `en passant` and `castling` are implemented by creating `links` to those `pieces`.
+A `link` for an `en passant` has a special flag set, that states that only a `pawn` may use this `link`.
+
+To check whether `taking` through a `link` is valid, `swap` the `piece` associated with the `link`
+with its associated `pos` and try to perform a regular `take`.\
+The `swap` is done so that the `piece` that may be in the way does not have to be `forgotten`.
+This probably causes fewer unexpected behaviour.\
+For example, if you have a rule that says pieces next to a queen can't get taken, and you
+have a queen on the en passant square of a pawn that is directly next to it, swapping them
+in this check will still leave the queen next to the pawn.
+Yes, this example is a little coincidental, but i think this will often produce mostly expected results.
+
+A `move` is still `blocked` only by the `piece` at the ending `pos`,
+but when a `move` is successfull, the `piece` at the ending `pos` is killed (if there is one)
+and then each `link` is considered individually to determine whether that specific `piece` will be `killed`.
+If at least one of these attempts at a `kill` was successfull (meaning the `kill` itself does not have
+to have been successfull, but you have to have attempted it), then this `move` is considered as a `take`,
+otherwise it is a `walk`.
+
 
 
 ## Turns
@@ -231,11 +230,12 @@ but a `turn` can consist of any number of `moves`.
 `action_count_per_turn`: The base number of `actions` you get to do each `turn`.\
 `turn_action_list`: all `actions` that you have to perform in this `turn`.
 
-At the start of a `turn`, the `turn_action_list` is set to contain
-`action_count_per_turn` `normal moves`.\
+At the start of a `turn`, the `turn_action_list` is set to contain a single `move action`.\
 You will do the `action` at the start of the `turn_action_list` and then that `action`
 will be removed from the list.\
 When the list is empty, your `turn` ends, and the `turn` of the opponent begins.
+
+Both `promotion` and `rule rerolls` should be implemented as `actions`.
 
 
 

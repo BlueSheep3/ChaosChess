@@ -3,6 +3,7 @@ mod mov;
 mod piece;
 mod pos;
 mod rule;
+mod tests;
 
 pub use self::{mov::Move, pos::Pos};
 
@@ -36,7 +37,29 @@ pub enum PlayerColor {
 	Black,
 }
 
-type WinState = Option<PlayerColor>;
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct WinState {
+	// it's possible for both players to lose in the same action,
+	// but not possible for both to win in the same action
+	white_loses: bool,
+	black_loses: bool,
+}
+
+impl WinState {
+	fn new(white_loses: bool, black_loses: bool) -> Self {
+		Self {
+			white_loses,
+			black_loses,
+		}
+	}
+
+	fn or(self, rhs: Self) -> Self {
+		Self {
+			white_loses: self.white_loses || rhs.white_loses,
+			black_loses: self.black_loses || rhs.black_loses,
+		}
+	}
+}
 
 #[derive(Debug, Clone)]
 pub enum Action {
@@ -53,6 +76,7 @@ pub enum Action {
 
 pub enum ActionResponse {
 	SameTurn,
+	// TODO make rerolls their own action instead of doing this outside the game logic module
 	NewTurn { rerolls: Vec<PlayerColor> },
 	GameEnd { win_color: Option<PlayerColor> },
 }
@@ -96,7 +120,13 @@ impl GameState {
 	pub fn try_move(&mut self, mov: Move) -> Option<ActionResponse> {
 		assert!(matches!(self.current_action(), Action::Move { .. }));
 
-		self.board = mov::try_move(self.board.clone(), mov, &self.rules)?;
+		let (win_state, board) = mov::try_move(
+			self.board.clone(),
+			mov,
+			self.current_player_color(),
+			&self.rules,
+		)?;
+		self.board = board;
 
 		self.actions.remove(0);
 
@@ -131,7 +161,7 @@ impl GameState {
 
 	fn maybe_goto_next_turn(&mut self) -> ActionResponse {
 		if self.actions.is_empty() {
-			self.board.move_future_special_pos_to_active();
+			self.board.move_future_links_to_active();
 
 			self.turn_counter += 1;
 			let mut rerolls = Vec::new();

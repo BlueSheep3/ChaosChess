@@ -4,28 +4,31 @@ use super::{
 	pos::Pos,
 };
 use std::mem;
+use thiserror::Error;
 
 #[derive(Debug, Clone)]
 pub struct Board {
 	pub pieces: Pieces,
 
-	// en passant positions that can be used right now
-	active_en_passant: Vec<(usize, Pos)>,
-	active_danger_pos: Vec<Pos>,
+	// linked positions that can be used right now
+	active_links: Vec<LinkedPos>,
+	// linked positions that will replace the active ones, once this turn ends
+	future_links: Vec<LinkedPos>,
+}
 
-	// en passant positions that will replace the active ones, once this turn ends
-	future_en_passant: Vec<(usize, Pos)>,
-	future_danger_pos: Vec<Pos>,
+#[derive(Debug, Clone, Copy)]
+pub struct LinkedPos {
+	pub pos: Pos,
+	pub id: usize,
+	pub is_en_passant: bool,
 }
 
 impl Board {
 	pub fn from_pieces(pieces: Pieces) -> Self {
 		Self {
 			pieces,
-			active_en_passant: Vec::new(),
-			active_danger_pos: Vec::new(),
-			future_en_passant: Vec::new(),
-			future_danger_pos: Vec::new(),
+			active_links: Vec::new(),
+			future_links: Vec::new(),
 		}
 	}
 
@@ -40,7 +43,7 @@ impl Board {
 		let piece_kinds = [R, N, B, Q, K, B, N, R];
 		let mut pieces = Pieces::default();
 
-		for x in 0..8 {
+		for x in 0..BOARD_LEN as u8 {
 			let kind = piece_kinds[x as usize];
 			pieces.add_piece(Pos::new(x, 0).unwrap(), Piece::white(kind)).unwrap();
 			pieces.add_piece(Pos::new(x, 1).unwrap(), Piece::white(P)).unwrap();
@@ -51,28 +54,33 @@ impl Board {
 		Self::from_pieces(pieces)
 	}
 
-	pub fn remove_active_en_passant_at(&mut self, pos: Pos) -> Option<usize> {
-		let index = self.active_en_passant.iter().position(|ep| ep.1 == pos)?;
-		Some(self.active_en_passant.remove(index).0)
+	pub fn get_active_links_at(&self, pos: Pos) -> impl Iterator<Item = LinkedPos> {
+		self.active_links
+			.iter()
+			.copied()
+			.filter(move |ep| ep.pos == pos)
 	}
 
-	pub fn remove_active_danger_pos_at(&mut self, pos: Pos) -> Option<()> {
-		let index = self.active_danger_pos.iter().position(|ep| *ep == pos)?;
-		self.active_danger_pos.remove(index);
-		Some(())
+	pub fn get_active_existing_links_at(
+		&self,
+		pos: Pos,
+	) -> impl Iterator<Item = (PieceInst<'_>, bool)> {
+		self.active_links
+			.iter()
+			.filter(move |link| link.pos == pos)
+			.flat_map(|link| Some((self.pieces.by_id(link.id)?, link.is_en_passant)))
 	}
 
-	pub fn push_future_en_passant(&mut self, new_id: usize, new_pos: Pos) {
-		self.future_en_passant.push((new_id, new_pos));
+	pub fn push_future_link(&mut self, pos: Pos, id: usize, is_en_passant: bool) {
+		self.future_links.push(LinkedPos {
+			pos,
+			id,
+			is_en_passant,
+		});
 	}
 
-	pub fn push_future_danger_pos(&mut self, new_pos: Pos) {
-		self.future_danger_pos.push(new_pos);
-	}
-
-	pub fn move_future_special_pos_to_active(&mut self) {
-		self.active_en_passant = mem::take(&mut self.future_en_passant);
-		self.active_danger_pos = mem::take(&mut self.future_danger_pos);
+	pub fn move_future_links_to_active(&mut self) {
+		self.active_links = mem::take(&mut self.future_links);
 	}
 }
 
@@ -255,24 +263,82 @@ mod pieces_internals {
 	}
 }
 
-fn foo() {
-	let mut pieces = Pieces::default();
+impl Pieces {
+	pub fn to_fen(&self) -> String {
+		let mut output = String::new();
+		for y in (0..BOARD_LEN as u8).rev() {
+			let mut empty_counter: u32 = 0;
+			for x in 0..BOARD_LEN as u8 {
+				match self.get(Pos::new(x, y).unwrap()) {
+					Some(p) => {
+						if empty_counter != 0 {
+							output += &empty_counter.to_string();
+							empty_counter = 0;
+						}
+						if p.piece().has_moved {
+							output.push('!');
+						}
+						output.push(p.piece().to_fen_char());
+					}
+					None => empty_counter += 1,
+				}
+			}
+			if empty_counter != 0 {
+				output += &empty_counter.to_string();
+			}
+			output.push('/');
+		}
+		output.pop();
+		output
+	}
 
-	let _ = pieces.add_piece(Pos::new_const::<0, 0>(), Piece::white(PieceKind::Rook));
-	let _ = pieces.add_piece(Pos::new_const::<1, 0>(), Piece::black(PieceKind::Bishop));
+	pub fn from_fen(fen: &str) -> Result<Self, FenParseError> {
+		let mut pieces = Self::default();
+		let ranks = fen.trim().split('/');
+		for (y, rank) in ranks.enumerate() {
+			let mut next_has_moved = false;
+			let mut x: usize = 0;
+			for c in rank.chars() {
+				if c == '!' {
+					if next_has_moved {
+						return Err(FenParseError::MisplacedHasMoved);
+					}
+					next_has_moved = true;
+				} else if let Some(n) = c.to_digit(10) {
+					if next_has_moved {
+						return Err(FenParseError::MisplacedHasMoved);
+					}
+					// TODO make this work when this number is multiple digits long
+					x = x.saturating_add(n as usize);
+				} else {
+					let Some(piece) = Piece::from_fen_char(c, next_has_moved) else {
+						return Err(FenParseError::UknownChar(c));
+					};
+					if x >= BOARD_LEN || y >= BOARD_LEN {
+						return Err(FenParseError::OutOfBoundsPiecePlacement(x, y));
+					}
+					let pos = Pos::new(x as u8, (BOARD_LEN - y - 1) as u8).unwrap();
+					pieces.add_piece(pos, piece).unwrap();
+					x = x.saturating_add(1);
+					next_has_moved = false;
+				}
+			}
+			if next_has_moved {
+				return Err(FenParseError::MisplacedHasMoved);
+			}
+		}
+		Ok(pieces)
+	}
+}
 
-	let mov = Move::new(Pos::new_const::<0, 0>(), Pos::new_const::<1, 0>());
+#[derive(Debug, Error)]
+pub enum FenParseError {
+	#[error("tried to place a piece out of bounds: x = {}, y = {}", .0, .1)]
+	OutOfBoundsPiecePlacement(usize, usize),
 
-	let Some(rook) = pieces.get(mov.from) else {
-		return;
-	};
-	assert!(rook.piece().kind == PieceKind::Rook);
+	#[error("misplaced '!' character")]
+	MisplacedHasMoved,
 
-	if let Some(bishop) = pieces.get_mut(mov.to) {
-		assert!(bishop.piece().color == PieceColor::Black);
-		bishop.remove();
-	};
-
-	let mut rook = pieces.get_mut(mov.from).unwrap();
-	let _ = rook.relocate(mov.to);
+	#[error("don't know what the character '{}' means", .0)]
+	UknownChar(char),
 }
