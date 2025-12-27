@@ -191,6 +191,12 @@ mod pieces_internals {
 			let piece = self.by_id(id)?.piece();
 			self.add_piece(to, piece)
 		}
+
+		pub fn unordered_inst_iter(&self) -> impl Iterator<Item = PieceInst<'_>> {
+			self.id_lookup
+				.iter()
+				.map(|(&id, pos_piece)| PieceInst { pos_piece, id })
+		}
 	}
 
 	impl PieceInst<'_> {

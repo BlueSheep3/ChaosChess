@@ -1,12 +1,17 @@
+use crate::logic::BOARD_LEN;
+
 use super::{
 	PlayerColor, WinState,
-	board::Board,
+	board::{Board, PieceInst},
 	piece::{Piece, PieceColor, PieceKind, PieceValue},
 	pos::Pos,
 	rule::RuleSet,
 };
 use godot::prelude::Vector2i;
-use std::fmt::{self, Debug, Display};
+use std::{
+	fmt::{self, Debug, Display},
+	str::FromStr,
+};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub struct Move {
@@ -36,6 +41,19 @@ impl Display for Move {
 impl Debug for Move {
 	fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
 		<Self as Display>::fmt(self, f)
+	}
+}
+
+impl FromStr for Move {
+	// TODO better error type
+	type Err = ();
+
+	fn from_str(s: &str) -> Result<Self, Self::Err> {
+		if s.len() != 4 || !s.is_ascii() {
+			return Err(());
+		}
+		let (f, t) = s.split_at(2);
+		Ok(Self::new(f.parse()?, t.parse()?))
 	}
 }
 
@@ -75,7 +93,7 @@ pub fn try_valid_move(
 	// # VALIDITY CHECKS #
 	// ###################
 
-	if is_move_blocked(&board, mov, from_piece, rules) {
+	if is_move_between_blocked(&board, mov, from_piece, rules) {
 		return None;
 	}
 
@@ -87,12 +105,21 @@ pub fn try_valid_move(
 		Some(p) => is_piece_takable(from_piece, p.piece(), rules),
 	};
 
-	// TODO check whether pawn take/walk is correct
+	// FIXME If pawns are immortal and black moves a pawn by 2 and then a white pawn
+	// tries to en passant it, the current implementation will still allow this move,
+	// and will simply not kill the black pawn.
+	// What should happen is that the move is counted as invalid, because a pawn can only
+	// do a taking move if it is actually taking something.
+	// This means, to decide whether this is a take, you have to see if the kill_piece
+	// function fails or not.
 
-	// TODO check details of whether the move is valid
-
-	// you can also make the kill_piece function fallible and just return None when those fail.
-	// that can cover most of the checks you need.
+	let this_move_is_a_take = if is_takable && is_possible_take(from_piece, mov, rules) {
+		true
+	} else if is_possible_walk(from_piece, mov, rules) && board.pieces.get(mov.to).is_none() {
+		false
+	} else {
+		return None;
+	};
 
 	// check if a castle is valid
 	let castle_rook_id = if is_castle_move(from_piece, mov.delta()) {
@@ -109,24 +136,32 @@ pub fn try_valid_move(
 
 	// kill immediate piece
 	if let Some(to_piece) = board.pieces.get(mov.to) {
+		debug_assert!(!this_move_is_a_take);
 		let id = to_piece.id();
-		win_state = win_state.or(kill_piece(&mut board, id, rules));
+		let (new_board, new_win_state) = kill_piece(board, id, rules)?;
+		board = new_board;
+		win_state = win_state.or(new_win_state);
 	}
 
-	// kill pieces at linked positions
-	for link in board.get_active_links_at(mov.to).collect::<Vec<_>>() {
-		if board.pieces.by_id(link.id).is_none() {
-			continue;
+	if this_move_is_a_take {
+		// kill pieces at linked positions
+		for link in board.get_active_links_at(mov.to).collect::<Vec<_>>() {
+			if board.pieces.by_id(link.id).is_none() {
+				continue;
+			}
+			// This uses from_piece, which describes what the piece looked like at the
+			// start of the move. However it might have changed during this process, due
+			// to the kill_piece calls. The piece might have dissapeared during that time
+			// as well though, which would stop all future en passant attempts, which i
+			// think is a weirder and more common side effect, which this avoids.
+			if link.is_en_passant && from_piece.kind != PieceKind::Pawn {
+				continue;
+			}
+			if let Some((new_board, new_win_state)) = kill_piece(board.clone(), link.id, rules) {
+				board = new_board;
+				win_state = win_state.or(new_win_state);
+			}
 		}
-		// This uses from_piece, which describes what the piece looked like at the
-		// start of the move. However it might have changed during this process, due
-		// to the kill_piece calls. The piece might have dissapeared during that time
-		// as well though, which would stop all future en passant attempts, which i
-		// think is a weirder and more common side effect, which this avoids.
-		if link.is_en_passant && from_piece.kind != PieceKind::Pawn {
-			continue;
-		}
-		win_state = win_state.or(kill_piece(&mut board, link.id, rules));
 	}
 
 	// ####################################
@@ -171,7 +206,9 @@ pub fn try_valid_move(
 			);
 		}
 
-		let from_inst = board.pieces.get(mov.from).unwrap();
+		// using mov.to to access the piece is a bit weird,
+		// maybe you should get its id before relocating it and that use that here
+		let from_inst = board.pieces.get(mov.to).unwrap();
 		let piece = from_inst.piece();
 		let id = from_inst.id();
 		let delta = mov.delta();
@@ -196,6 +233,22 @@ pub fn try_valid_move(
 	Some((win_state, board))
 }
 
+pub fn find_all_promotable_pieces<'a>(
+	board: &'a Board,
+	_rules: &RuleSet,
+) -> impl Iterator<Item = PieceInst<'a>> {
+	board.pieces.unordered_inst_iter().filter(|p| {
+		let piece = p.piece();
+		if piece.kind != PieceKind::Pawn {
+			return false;
+		}
+		match piece.color {
+			PieceColor::White => p.pos().y() == (BOARD_LEN - 1) as u8,
+			PieceColor::Black => p.pos().y() == 0,
+		}
+	})
+}
+
 fn is_piece_blocked(mover: Piece, blocker: Piece, _rules: &RuleSet) -> bool {
 	mover.color == blocker.color
 }
@@ -206,7 +259,7 @@ fn is_piece_takable(attacker: Piece, victim: Piece, _rules: &RuleSet) -> bool {
 
 // invariant: killing a piece at a pos X will guarantee that the space at X will be empty.
 // assumes that piece_id is an id of a piece that exists on this board.
-fn kill_piece(board: &mut Board, piece_id: usize, rules: &RuleSet) -> WinState {
+fn kill_piece(mut board: Board, piece_id: usize, rules: &RuleSet) -> Option<(Board, WinState)> {
 	let piece = board
 		.pieces
 		.by_id_mut(piece_id)
@@ -221,20 +274,14 @@ fn kill_piece(board: &mut Board, piece_id: usize, rules: &RuleSet) -> WinState {
 
 	piece.remove();
 
-	win_state
+	Some((board, win_state))
 }
 
 // assumes the move is possible
-fn is_move_blocked(board: &Board, mov: Move, piece: Piece, rules: &RuleSet) -> bool {
-	let blocked_at = |pos| {
-		board
-			.pieces
-			.get(pos)
-			.is_some_and(|p| is_piece_blocked(piece, p.piece(), rules))
-	};
-	get_maybe_blocked_positions(piece, mov, rules)
+fn is_move_between_blocked(board: &Board, mov: Move, piece: Piece, rules: &RuleSet) -> bool {
+	get_maybe_between_blocked_positions(piece, mov, rules)
 		.into_iter()
-		.any(blocked_at)
+		.any(|pos| board.pieces.get(pos).is_some())
 }
 
 // assumes that `piece` is at `mov.from`
@@ -268,14 +315,25 @@ fn is_possible_move(piece: Piece, mov: Move, _rules: &RuleSet) -> bool {
 	}
 }
 
-fn is_possible_take(piece: Piece, mov: Move, _rules: &RuleSet) -> bool {
+fn is_possible_take(piece: Piece, mov: Move, rules: &RuleSet) -> bool {
 	match piece.kind {
 		PieceKind::Pawn => {
 			let forward = pawn_forward(piece);
 			let delta = mov.delta();
 			delta.y == forward && delta.x.abs() == 1
 		}
-		_ => is_possible_move(piece, mov, _rules),
+		_ => is_possible_move(piece, mov, rules),
+	}
+}
+
+fn is_possible_walk(piece: Piece, mov: Move, rules: &RuleSet) -> bool {
+	match piece.kind {
+		PieceKind::Pawn => {
+			let forward = pawn_forward(piece);
+			let delta = mov.delta();
+			delta.x == 0 && (delta.y == forward || (!piece.has_moved && delta.y == 2 * forward))
+		}
+		_ => is_possible_move(piece, mov, rules),
 	}
 }
 
@@ -306,7 +364,7 @@ fn get_castle_rook(board: &Board, mov: Move, king_color: PieceColor) -> Option<u
 }
 
 // assumes that mov is possible
-fn get_maybe_blocked_positions(_piece: Piece, mov: Move, _rules: &RuleSet) -> Vec<Pos> {
+fn get_maybe_between_blocked_positions(_piece: Piece, mov: Move, _rules: &RuleSet) -> Vec<Pos> {
 	// piece will be used in the future, together with rules
 	// for some special rules around when a piece may be blocked
 
@@ -318,10 +376,10 @@ fn get_maybe_blocked_positions(_piece: Piece, mov: Move, _rules: &RuleSet) -> Ve
 	let mut positions = Vec::new();
 	loop {
 		pos = pos.strict_add([dir.x, dir.y]);
-		positions.push(pos);
 		if pos == mov.to {
 			break;
 		}
+		positions.push(pos);
 	}
 	positions
 }

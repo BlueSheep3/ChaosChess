@@ -57,6 +57,7 @@ impl GameHandler {
 			Action::Move {
 				added_on_turn_start: _,
 			} => {
+				// TODO get player input
 				let mov = Move::new(Pos::new_const::<4, 1>(), Pos::new_const::<4, 3>());
 				match self.gamestate.try_move(mov) {
 					Some(response) => self.handle_action_response(response),
@@ -72,17 +73,19 @@ impl GameHandler {
 				let response = self.gamestate.promote(choice);
 				self.handle_action_response(response);
 			}
+			Action::Reroll => {
+				// TODO get player input
+				let response = self.gamestate.reroll_rule(0);
+				self.handle_action_response(response);
+			}
 		}
 	}
 
 	fn handle_action_response(&mut self, response: ActionResponse) {
 		match response {
 			ActionResponse::SameTurn => (),
-			ActionResponse::NewTurn { rerolls } => {
-				for _reroll in rerolls {
-					// TODO actually get player input
-					self.gamestate.reroll_rule(0);
-				}
+			ActionResponse::NewTurn => {
+				// TODO some visuals i think
 			}
 			ActionResponse::GameEnd { win_color } => {
 				match win_color {

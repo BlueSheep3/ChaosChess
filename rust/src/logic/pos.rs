@@ -72,3 +72,15 @@ impl Debug for Pos {
 		<Self as Display>::fmt(self, f)
 	}
 }
+
+impl FromStr for Pos {
+	// TODO better error type
+	type Err = ();
+
+	fn from_str(s: &str) -> Result<Self, Self::Err> {
+		match s.as_bytes() {
+			[a, b] => Self::new(a.wrapping_sub(b'a'), b.wrapping_sub(b'1')).ok_or(()),
+			_ => Err(()),
+		}
+	}
+}
