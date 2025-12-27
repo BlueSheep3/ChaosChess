@@ -5,13 +5,18 @@ mod pos;
 mod rule;
 mod tests;
 
-pub use self::{mov::Move, pos::Pos};
+pub use self::{
+	board::Board,
+	mov::Move,
+	piece::{Piece, PieceColor, PieceKind, PieceValue},
+	pos::Pos,
+};
 
-use self::{board::Board, mov::find_all_promotable_pieces, piece::PieceKind, rule::RuleSet};
+use self::{mov::find_all_promotable_pieces, rule::RuleSet};
 use rand_chacha::ChaCha12Rng;
 use std::fmt::Debug;
 
-const BOARD_LEN: usize = 8;
+pub const BOARD_LEN: usize = 8;
 
 #[derive(Debug, Clone)]
 pub struct GameState {
@@ -100,6 +105,10 @@ impl GameState {
 			turn_counter: 0,
 			has_added_reroll_this_turn: false,
 		}
+	}
+
+	pub fn board(&self) -> &Board {
+		&self.board
 	}
 
 	pub fn current_player_color(&self) -> PlayerColor {

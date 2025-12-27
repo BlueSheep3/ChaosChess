@@ -1,3 +1,7 @@
+use godot::{
+	meta::{ByValue, FromGodot, GodotConvert, ToArg, ToGodot},
+	prelude::{ConvertError, Vector2i},
+};
 use std::{
 	fmt::{self, Debug, Display},
 	str::FromStr,
@@ -8,7 +12,7 @@ mod internals {
 	use std::hint::assert_unchecked;
 
 	// guaranteed to be in bounds
-	#[derive(Clone, Copy, PartialEq, Eq)]
+	#[derive(Clone, Copy, PartialEq, Eq, Hash)]
 	pub struct Pos {
 		x: u8,
 		y: u8,
@@ -31,9 +35,31 @@ mod internals {
 			self.y
 		}
 
-		pub const fn new(x: u8, y: u8) -> Option<Self> {
+		pub const fn from_u8(x: u8, y: u8) -> Option<Self> {
 			if (x as usize) < BOARD_LEN && (y as usize) < BOARD_LEN {
 				Some(Self { x, y })
+			} else {
+				None
+			}
+		}
+
+		pub const fn from_usize(x: usize, y: usize) -> Option<Self> {
+			if x < BOARD_LEN && y < BOARD_LEN {
+				Some(Self {
+					x: x as u8,
+					y: y as u8,
+				})
+			} else {
+				None
+			}
+		}
+
+		pub const fn from_i32(x: i32, y: i32) -> Option<Self> {
+			if x >= 0 && x < BOARD_LEN as i32 && y >= 0 && y < BOARD_LEN as i32 {
+				Some(Self {
+					x: x as u8,
+					y: y as u8,
+				})
 			} else {
 				None
 			}
@@ -49,9 +75,7 @@ pub use internals::Pos;
 
 impl Pos {
 	pub fn add(self, [ox, oy]: [i32; 2]) -> Option<Self> {
-		let x = u8::try_from(self.x() as i32 + ox).ok()?;
-		let y = u8::try_from(self.y() as i32 + oy).ok()?;
-		Self::new(x, y)
+		Self::from_i32(self.x() as i32 + ox, self.y() as i32 + oy)
 	}
 
 	pub fn strict_add(self, offset: [i32; 2]) -> Self {
@@ -79,8 +103,24 @@ impl FromStr for Pos {
 
 	fn from_str(s: &str) -> Result<Self, Self::Err> {
 		match s.as_bytes() {
-			[a, b] => Self::new(a.wrapping_sub(b'a'), b.wrapping_sub(b'1')).ok_or(()),
+			[a, b] => Self::from_u8(a.wrapping_sub(b'a'), b.wrapping_sub(b'1')).ok_or(()),
 			_ => Err(()),
 		}
+	}
+}
+
+impl GodotConvert for Pos {
+	type Via = Vector2i;
+}
+impl ToGodot for Pos {
+	type Pass = ByValue;
+	fn to_godot(&self) -> ToArg<'_, Self::Via, Self::Pass> {
+		Vector2i::new(self.x() as i32, self.y() as i32)
+	}
+}
+impl FromGodot for Pos {
+	fn try_from_godot(via: Self::Via) -> Result<Self, ConvertError> {
+		Self::from_i32(via.x, via.y)
+			.ok_or_else(|| ConvertError::new(format!("{via:?} is not in bounds for a chess board")))
 	}
 }

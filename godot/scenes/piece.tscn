@@ -1,0 +1,9 @@
+[gd_scene load_steps=2 format=3 uid="uid://8twuh3lqew6b"]
+
+[ext_resource type="Texture2D" uid="uid://yg0wclidjf6q" path="res://sprites/pieces/white_king.png" id="1_gebih"]
+
+[node name="Piece" type="Piece"]
+
+[node name="Sprite2D" type="Sprite2D" parent="."]
+scale = Vector2(0.376, 0.376)
+texture = ExtResource("1_gebih")

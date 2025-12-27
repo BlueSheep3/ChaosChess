@@ -7,13 +7,16 @@ use super::{
 	pos::Pos,
 	rule::RuleSet,
 };
-use godot::prelude::Vector2i;
+use godot::{
+	meta::{ByValue, FromGodot, GodotConvert, ToArg, ToGodot},
+	prelude::{ConvertError, Vector2i, Vector4i},
+};
 use std::{
 	fmt::{self, Debug, Display},
 	str::FromStr,
 };
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Move {
 	pub from: Pos,
 	pub to: Pos,
@@ -54,6 +57,25 @@ impl FromStr for Move {
 		}
 		let (f, t) = s.split_at(2);
 		Ok(Self::new(f.parse()?, t.parse()?))
+	}
+}
+
+impl GodotConvert for Move {
+	type Via = Vector4i;
+}
+impl ToGodot for Move {
+	type Pass = ByValue;
+	fn to_godot(&self) -> ToArg<'_, Self::Via, Self::Pass> {
+		let from = self.from.to_godot();
+		let to = self.to.to_godot();
+		Vector4i::new(from.x, from.y, to.x, to.y)
+	}
+}
+impl FromGodot for Move {
+	fn try_from_godot(via: Self::Via) -> Result<Self, ConvertError> {
+		let from = Pos::try_from_godot(Vector2i::new(via.x, via.y))?;
+		let to = Pos::try_from_godot(Vector2i::new(via.z, via.w))?;
+		Ok(Self::new(from, to))
 	}
 }
 
@@ -136,7 +158,7 @@ pub fn try_valid_move(
 
 	// kill immediate piece
 	if let Some(to_piece) = board.pieces.get(mov.to) {
-		debug_assert!(!this_move_is_a_take);
+		debug_assert!(this_move_is_a_take);
 		let id = to_piece.id();
 		let (new_board, new_win_state) = kill_piece(board, id, rules)?;
 		board = new_board;
@@ -369,7 +391,7 @@ fn get_maybe_between_blocked_positions(_piece: Piece, mov: Move, _rules: &RuleSe
 	// for some special rules around when a piece may be blocked
 
 	let Some(dir) = get_cardinal_dir(mov.delta()) else {
-		return vec![mov.to];
+		return Vec::new();
 	};
 
 	let mut pos = mov.from;

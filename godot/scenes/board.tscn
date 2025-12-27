@@ -1,0 +1,27 @@
+[gd_scene load_steps=3 format=3 uid="uid://bcb46js3lnqwg"]
+
+[ext_resource type="Texture2D" uid="uid://bp3fiwi6c3dk0" path="res://sprites/BoardTiling.png" id="1_bw3vb"]
+[ext_resource type="Texture2D" uid="uid://bn634pjv5ur21" path="res://sprites/pixel.png" id="1_tx6nw"]
+
+[node name="Board" type="Board"]
+
+[node name="Back" type="Sprite2D" parent="."]
+self_modulate = Color(0.16862746, 0.12156863, 0.050980393, 1)
+scale = Vector2(420, 420)
+texture = ExtResource("1_tx6nw")
+
+[node name="Tiles" type="Polygon2D" parent="."]
+texture_filter = 1
+texture_repeat = 2
+scale = Vector2(200, 200)
+texture = ExtResource("1_bw3vb")
+texture_scale = Vector2(4, 4)
+polygon = PackedVector2Array(-1, -1, -1, 1, 1, 1, 1, -1)
+uv = PackedVector2Array(0, 0, 0, 2, 2, 2, 2, 0)
+polygons = [PackedInt32Array(0, 1, 2, 3)]
+
+[node name="Pieces" type="Node2D" parent="."]
+z_index = 10
+
+[node name="FloatingPieces" type="Node2D" parent="."]
+z_index = 20

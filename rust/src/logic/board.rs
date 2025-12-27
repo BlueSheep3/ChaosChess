@@ -45,10 +45,10 @@ impl Board {
 
 		for x in 0..BOARD_LEN as u8 {
 			let kind = piece_kinds[x as usize];
-			pieces.add_piece(Pos::new(x, 0).unwrap(), Piece::white(kind)).unwrap();
-			pieces.add_piece(Pos::new(x, 1).unwrap(), Piece::white(P)).unwrap();
-			pieces.add_piece(Pos::new(x, 6).unwrap(), Piece::black(P)).unwrap();
-			pieces.add_piece(Pos::new(x, 7).unwrap(), Piece::black(kind)).unwrap();
+			pieces.add_piece(Pos::from_u8(x, 0).unwrap(), Piece::white(kind)).unwrap();
+			pieces.add_piece(Pos::from_u8(x, 1).unwrap(), Piece::white(P)).unwrap();
+			pieces.add_piece(Pos::from_u8(x, 6).unwrap(), Piece::black(P)).unwrap();
+			pieces.add_piece(Pos::from_u8(x, 7).unwrap(), Piece::black(kind)).unwrap();
 		}
 
 		Self::from_pieces(pieces)
@@ -275,7 +275,7 @@ impl Pieces {
 		for y in (0..BOARD_LEN as u8).rev() {
 			let mut empty_counter: u32 = 0;
 			for x in 0..BOARD_LEN as u8 {
-				match self.get(Pos::new(x, y).unwrap()) {
+				match self.get(Pos::from_u8(x, y).unwrap()) {
 					Some(p) => {
 						if empty_counter != 0 {
 							output += &empty_counter.to_string();
@@ -320,10 +320,9 @@ impl Pieces {
 					let Some(piece) = Piece::from_fen_char(c, next_has_moved) else {
 						return Err(FenParseError::UknownChar(c));
 					};
-					if x >= BOARD_LEN || y >= BOARD_LEN {
+					let Some(pos) = Pos::from_usize(x, BOARD_LEN - y - 1) else {
 						return Err(FenParseError::OutOfBoundsPiecePlacement(x, y));
-					}
-					let pos = Pos::new(x as u8, (BOARD_LEN - y - 1) as u8).unwrap();
+					};
 					pieces.add_piece(pos, piece).unwrap();
 					x = x.saturating_add(1);
 					next_has_moved = false;
