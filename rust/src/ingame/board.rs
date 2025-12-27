@@ -18,6 +18,7 @@ pub struct Board {
 	board_state: logic::Board,
 	pieces: HashMap<logic::Pos, Gd<Piece>>,
 	floating_piece: Option<(logic::Pos, Gd<Piece>)>,
+	can_move: bool,
 
 	base: Base<Node2D>,
 }
@@ -31,6 +32,9 @@ impl Board {
 #[godot_api]
 impl INode2D for Board {
 	fn input(&mut self, event: Gd<InputEvent>) {
+		if !self.can_move {
+			return;
+		}
 		match_class! { event,
 			button @ InputEventMouseButton => {
 				if button.is_pressed() {
@@ -65,6 +69,10 @@ impl INode2D for Board {
 }
 
 impl Board {
+	pub fn set_can_move(&mut self, can_move: bool) {
+		self.can_move = can_move;
+	}
+
 	pub fn set_board_state(&mut self, board: logic::Board) {
 		self.board_state = board;
 	}

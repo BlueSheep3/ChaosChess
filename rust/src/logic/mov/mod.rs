@@ -1,7 +1,7 @@
 use crate::logic::BOARD_LEN;
 
 use super::{
-	PlayerColor, WinState,
+	PlayerColor, Rule, WinState,
 	board::{Board, PieceInst},
 	piece::{Piece, PieceColor, PieceKind, PieceValue},
 	pos::Pos,
@@ -100,7 +100,9 @@ pub fn try_valid_move(
 	// # POSSIBILITY CHECKS #
 	// ######################
 
-	let from_piece = board.pieces.get(mov.from)?.piece();
+	let from_inst = board.pieces.get(mov.from)?;
+	let from_piece = from_inst.piece();
+	let from_id = from_inst.id();
 
 	match (this_player, from_piece.color) {
 		(PlayerColor::White, PieceColor::White) | (PlayerColor::Black, PieceColor::Black) => (),
@@ -160,7 +162,7 @@ pub fn try_valid_move(
 	if let Some(to_piece) = board.pieces.get(mov.to) {
 		debug_assert!(this_move_is_a_take);
 		let id = to_piece.id();
-		let (new_board, new_win_state) = kill_piece(board, id, rules)?;
+		let (new_board, new_win_state) = kill_piece(board, from_id, id, rules)?;
 		board = new_board;
 		win_state = win_state.or(new_win_state);
 	}
@@ -179,7 +181,9 @@ pub fn try_valid_move(
 			if link.is_en_passant && from_piece.kind != PieceKind::Pawn {
 				continue;
 			}
-			if let Some((new_board, new_win_state)) = kill_piece(board.clone(), link.id, rules) {
+			if let Some((new_board, new_win_state)) =
+				kill_piece(board.clone(), from_id, link.id, rules)
+			{
 				board = new_board;
 				win_state = win_state.or(new_win_state);
 			}
@@ -281,20 +285,41 @@ fn is_piece_takable(attacker: Piece, victim: Piece, _rules: &RuleSet) -> bool {
 
 // invariant: killing a piece at a pos X will guarantee that the space at X will be empty.
 // assumes that piece_id is an id of a piece that exists on this board.
-fn kill_piece(mut board: Board, piece_id: usize, rules: &RuleSet) -> Option<(Board, WinState)> {
-	let piece = board
+fn kill_piece(
+	mut board: Board,
+	attacker_id: usize,
+	victim_id: usize,
+	rules: &RuleSet,
+) -> Option<(Board, WinState)> {
+	let victim = board
 		.pieces
-		.by_id_mut(piece_id)
+		.by_id(victim_id)
 		.expect("piece_id should be the id of a piece on this board");
 
-	let has_taken_king = piece.piece().get_value(rules) == PieceValue::Infinity;
-	let win_state = match (has_taken_king, piece.piece().color) {
+	if rules.is_enabled(Rule::ImmortalPawns) && victim.piece().kind == PieceKind::Pawn {
+		return None;
+	}
+
+	if let Some(attacker) = board.pieces.by_id(attacker_id) {
+		let [a, v] = [attacker.piece(), victim.piece()];
+		if rules.is_enabled(Rule::NoTakeSameValue) && a.get_value(rules) == v.get_value(rules) {
+			return None;
+		}
+	}
+
+	let victim = board
+		.pieces
+		.by_id_mut(victim_id)
+		.expect("piece_id should be the id of a piece on this board");
+
+	let has_taken_king = victim.piece().get_value(rules) == PieceValue::Infinity;
+	let win_state = match (has_taken_king, victim.piece().color) {
 		(false, _) => WinState::new(false, false),
 		(true, PieceColor::White) => WinState::new(true, false),
 		(true, PieceColor::Black) => WinState::new(false, true),
 	};
 
-	piece.remove();
+	victim.remove();
 
 	Some((board, win_state))
 }
@@ -307,7 +332,7 @@ fn is_move_between_blocked(board: &Board, mov: Move, piece: Piece, rules: &RuleS
 }
 
 // assumes that `piece` is at `mov.from`
-fn is_possible_move(piece: Piece, mov: Move, _rules: &RuleSet) -> bool {
+fn is_possible_move(piece: Piece, mov: Move, rules: &RuleSet) -> bool {
 	let delta = mov.delta();
 	match piece.kind {
 		PieceKind::Pawn => {
@@ -320,8 +345,20 @@ fn is_possible_move(piece: Piece, mov: Move, _rules: &RuleSet) -> bool {
 		PieceKind::Knight => {
 			(delta.x.abs() == 2 && delta.y.abs() == 1) || (delta.x.abs() == 1 && delta.y.abs() == 2)
 		}
-		PieceKind::Bishop => delta.x.abs() == delta.y.abs() && delta != Vector2i::ZERO,
-		PieceKind::Rook => (delta.x == 0) ^ (delta.y == 0),
+		PieceKind::Bishop => {
+			if rules.is_enabled(Rule::SwapRookBishopMoves) {
+				(delta.x == 0) ^ (delta.y == 0)
+			} else {
+				delta.x.abs() == delta.y.abs() && delta != Vector2i::ZERO
+			}
+		}
+		PieceKind::Rook => {
+			if rules.is_enabled(Rule::SwapRookBishopMoves) {
+				delta.x.abs() == delta.y.abs() && delta != Vector2i::ZERO
+			} else {
+				(delta.x == 0) ^ (delta.y == 0)
+			}
+		}
 		PieceKind::Queen => {
 			// rook
 			((delta.x == 0) ^ (delta.y == 0))

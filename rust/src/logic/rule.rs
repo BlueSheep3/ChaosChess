@@ -34,6 +34,10 @@ impl RuleSet {
 		let new_rule = get_random_rule_not_in_ruleset(self, rng);
 		self.rules.insert(index, new_rule);
 	}
+
+	pub fn as_vec(&self) -> &Vec<Rule> {
+		&self.rules
+	}
 }
 
 fn get_random_rule_not_in_ruleset(ruleset: &RuleSet, rng: &mut ChaCha12Rng) -> Rule {
@@ -46,7 +50,7 @@ fn get_random_rule_not_in_ruleset(ruleset: &RuleSet, rng: &mut ChaCha12Rng) -> R
 }
 
 macro_rules! rules {
-	($([$id:literal, $ident:ident];)*) => {
+	($([$id:literal, $ident:ident, $name:literal];)*) => {
 		#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 		pub enum Rule {
 			$($ident,)*
@@ -62,11 +66,24 @@ macro_rules! rules {
 				_ => unreachable!("invalid rule id: {id}")
 			}
 		}
+
+		impl Rule {
+			pub fn get_name(self) -> &'static str {
+				match self {
+					$(Self::$ident => $name,)*
+				}
+			}
+		}
 	};
 }
 
 rules! {
-	[0, Foo];
-	[1, Bar];
-	[2, Baz];
+	[0, Foo, "Foo"];
+	[1, Bar, "Bar"];
+	[2, Baz, "Baz"];
+	[3, ImmortalPawns, "Immortal Pawns"];
+	[4, BackwardsPawns, "Backwards Pawns"]; // not implemented
+	[5, KingCantTake, "Kings can't take"]; // not implemented
+	[6, SwapRookBishopMoves, "Swap Rook and Bishop Moves"];
+	[7, NoTakeSameValue, "No even trades"];
 }

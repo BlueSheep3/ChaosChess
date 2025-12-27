@@ -10,9 +10,10 @@ pub use self::{
 	mov::Move,
 	piece::{Piece, PieceColor, PieceKind, PieceValue},
 	pos::Pos,
+	rule::{Rule, RuleSet},
 };
 
-use self::{mov::find_all_promotable_pieces, rule::RuleSet};
+use self::mov::find_all_promotable_pieces;
 use rand_chacha::ChaCha12Rng;
 use std::fmt::Debug;
 
@@ -85,6 +86,7 @@ pub enum Action {
 	Reroll,
 }
 
+#[must_use]
 pub enum ActionResponse {
 	SameTurn,
 	NewTurn,
@@ -109,6 +111,10 @@ impl GameState {
 
 	pub fn board(&self) -> &Board {
 		&self.board
+	}
+
+	pub fn rules(&self) -> &RuleSet {
+		&self.rules
 	}
 
 	pub fn current_player_color(&self) -> PlayerColor {
@@ -192,12 +198,14 @@ impl GameState {
 				&& self.rules.count() != 0
 			{
 				self.actions.push(Action::Reroll);
+				self.has_added_reroll_this_turn = true;
 				return ActionResponse::SameTurn;
 			}
 
 			self.board.move_future_links_to_active();
 			self.turn_counter += 1;
 			self.actions = get_new_turn_actions(&self.rules);
+			self.has_added_reroll_this_turn = false;
 
 			ActionResponse::NewTurn
 		} else {

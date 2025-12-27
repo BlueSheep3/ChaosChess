@@ -1,7 +1,8 @@
 mod board;
 mod piece;
+mod rules_list;
 
-use self::board::Board as VisualBoard;
+use self::{board::Board as VisualBoard, rules_list::RulesList};
 use crate::logic::{Action, ActionResponse, GameState, Move, Pos};
 use godot::{
 	classes::{Control, IControl},
@@ -14,9 +15,10 @@ use rand_chacha::{ChaCha12Rng, rand_core::SeedableRng as _};
 struct InGame {
 	#[init(node = "Board")]
 	visual_board: OnReady<Gd<VisualBoard>>,
+	#[export]
+	rules_list: OnEditor<Gd<RulesList>>,
 
-	// TEMP 0 rules, so that they never reroll
-	#[init(val = GameState::new_standard(0, ChaCha12Rng::from_rng(&mut rand::rng())))]
+	#[init(val = GameState::new_standard(3, ChaCha12Rng::from_rng(&mut rand::rng())))]
 	gamestate: GameState,
 
 	base: Base<Control>,
@@ -25,7 +27,6 @@ struct InGame {
 #[godot_api]
 impl IControl for InGame {
 	fn ready(&mut self) {
-		godot_print!("{:?}", self.gamestate);
 		let mut bind = self.visual_board.bind_mut();
 		bind.set_board_state(self.gamestate.board().clone());
 		bind.redraw();
@@ -34,10 +35,19 @@ impl IControl for InGame {
 			.signals()
 			.do_move()
 			.connect_other(self, Self::on_do_move);
+
+		self.rules_list
+			.bind_mut()
+			.redraw_rules(self.gamestate.rules().clone());
+		self.rules_list
+			.signals()
+			.reroll_rule()
+			.connect_other(self, Self::on_reroll_rule);
+
+		self.update_which_action_can_be_done();
 	}
 }
 
-#[godot_api]
 impl InGame {
 	fn on_do_move(&mut self, mov: Move) {
 		match self.gamestate.try_move(mov) {
@@ -53,9 +63,16 @@ impl InGame {
 			}
 		}
 	}
-}
 
-impl InGame {
+	fn on_reroll_rule(&mut self, index: u32) {
+		let index = index as usize;
+		let response = self.gamestate.reroll_rule(index);
+		self.handle_action_response(response);
+		self.rules_list
+			.bind_mut()
+			.update_rule(index, self.gamestate.rules().as_vec()[index]);
+	}
+
 	fn handle_current_action(&mut self) {
 		match self.gamestate.current_action() {
 			Action::Move {
@@ -97,6 +114,21 @@ impl InGame {
 					None => godot_print!("Stalemate!"),
 				}
 				// TODO actually trigger some visuals for winning
+			}
+		}
+		self.update_which_action_can_be_done();
+	}
+
+	fn update_which_action_can_be_done(&mut self) {
+		match self.gamestate.current_action() {
+			Action::Move { .. } => {
+				self.visual_board.bind_mut().set_can_move(true);
+				self.rules_list.bind_mut().set_can_reroll(false);
+			}
+			Action::Promote { .. } => todo!(),
+			Action::Reroll => {
+				self.visual_board.bind_mut().set_can_move(false);
+				self.rules_list.bind_mut().set_can_reroll(true);
 			}
 		}
 	}
