@@ -1,10 +1,10 @@
-use super::piece::Piece;
-use crate::logic;
+use super::piece::{Piece, PromotionPreviewPiece};
+use crate::{connect_signal, logic};
 use godot::{
 	classes::{InputEvent, InputEventMouseButton, InputEventMouseMotion},
 	prelude::*,
 };
-use std::collections::HashMap;
+use std::{collections::HashMap, f32::consts::TAU};
 
 #[derive(GodotClass)]
 #[class(init, base = Node2D)]
@@ -13,6 +13,8 @@ pub struct Board {
 	piece_parent: OnReady<Gd<Node2D>>,
 	#[init(node = "FloatingPieces")]
 	floating_piece_parent: OnReady<Gd<Node2D>>,
+	#[init(node = "PromotingPieces")]
+	promoting_piece_parent: OnReady<Gd<Node2D>>,
 
 	#[init(val = logic::Board::new_empty())]
 	board_state: logic::Board,
@@ -27,6 +29,9 @@ pub struct Board {
 impl Board {
 	#[signal]
 	pub fn do_move(mov: logic::Move);
+
+	#[signal]
+	pub fn do_promote(choice: logic::PieceKind);
 }
 
 #[godot_api]
@@ -48,11 +53,9 @@ impl INode2D for Board {
 				} else if button.is_released() && let Some((from, _)) = self.floating_piece.take() {
 					let local_pos = self.base().to_local(button.get_position());
 					let Some(pos) = local_pos_to_logic_pos(local_pos) else {
-						godot_print!("released the piece out of bounds");
 						self.redraw();
 						return;
 					};
-					godot_print!("moving piece from {from} to {pos}...");
 					let mov = logic::Move::new(from, pos);
 					self.signals().do_move().emit(mov);
 				}
@@ -63,7 +66,6 @@ impl INode2D for Board {
 					floating.set_position(pos);
 				}
 			},
-			_ => (),
 		}
 	}
 }
@@ -71,6 +73,30 @@ impl INode2D for Board {
 impl Board {
 	pub fn set_can_move(&mut self, can_move: bool) {
 		self.can_move = can_move;
+	}
+
+	pub fn start_promotion(&mut self, pos: logic::Pos, options: &[logic::PieceKind]) {
+		let mut piece = self.board_state.pieces.get(pos).unwrap().piece();
+		let pos = logic_pos_to_local_pos(pos);
+		let vec = match piece.color {
+			logic::PieceColor::White => Vector2::new(0., -40.),
+			logic::PieceColor::Black => Vector2::new(0., 40.),
+		};
+		for (i, &option) in options.iter().enumerate() {
+			piece.kind = option;
+			let pos = pos + vec.rotated(TAU * i as f32 / options.len() as f32);
+			let mut node = PromotionPreviewPiece::spawn(piece);
+			self.promoting_piece_parent.add_child(&node);
+			node.set_position(pos);
+			connect_signal!(node, pressed, self, move |s| s.finish_promotion(option));
+		}
+	}
+
+	fn finish_promotion(&mut self, choice: logic::PieceKind) {
+		for mut child in self.promoting_piece_parent.get_children().iter_shared() {
+			child.queue_free();
+		}
+		self.signals().do_promote().emit(choice);
 	}
 
 	pub fn set_board_state(&mut self, board: logic::Board) {
@@ -82,6 +108,9 @@ impl Board {
 			child.queue_free();
 		}
 		for mut child in self.floating_piece_parent.get_children().iter_shared() {
+			child.queue_free();
+		}
+		for mut child in self.promoting_piece_parent.get_children().iter_shared() {
 			child.queue_free();
 		}
 

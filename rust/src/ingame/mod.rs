@@ -1,11 +1,15 @@
 mod board;
+mod move_list;
 mod piece;
 mod rules_list;
 
 use self::{board::Board as VisualBoard, rules_list::RulesList};
-use crate::logic::{Action, ActionResponse, GameState, Move, Pos};
+use crate::{
+	connect_signal,
+	logic::{self, Action, ActionResponse, GameState, Move},
+};
 use godot::{
-	classes::{Control, IControl},
+	classes::{Control, IControl, Label, PanelContainer, Theme},
 	prelude::*,
 };
 use rand_chacha::{ChaCha12Rng, rand_core::SeedableRng as _};
@@ -17,6 +21,15 @@ struct InGame {
 	visual_board: OnReady<Gd<VisualBoard>>,
 	#[export]
 	rules_list: OnEditor<Gd<RulesList>>,
+
+	#[export]
+	white_turn_panel: OnEditor<Gd<PanelContainer>>,
+	#[export]
+	black_turn_panel: OnEditor<Gd<PanelContainer>>,
+	#[export]
+	white_reroll_counter: OnEditor<Gd<Label>>,
+	#[export]
+	black_reroll_counter: OnEditor<Gd<Label>>,
 
 	#[init(val = GameState::new_standard(3, ChaCha12Rng::from_rng(&mut rand::rng())))]
 	gamestate: GameState,
@@ -31,18 +44,13 @@ impl IControl for InGame {
 		bind.set_board_state(self.gamestate.board().clone());
 		bind.redraw();
 		drop(bind);
-		self.visual_board
-			.signals()
-			.do_move()
-			.connect_other(self, Self::on_do_move);
+		connect_signal!(self.visual_board, do_move, self, Self::on_do_move);
+		connect_signal!(self.visual_board, do_promote, self, Self::on_do_promote);
 
 		self.rules_list
 			.bind_mut()
 			.redraw_rules(self.gamestate.rules().clone());
-		self.rules_list
-			.signals()
-			.reroll_rule()
-			.connect_other(self, Self::on_reroll_rule);
+		connect_signal!(self.rules_list, reroll_rule, self, Self::on_reroll_rule);
 
 		self.update_which_action_can_be_done();
 	}
@@ -52,13 +60,13 @@ impl InGame {
 	fn on_do_move(&mut self, mov: Move) {
 		match self.gamestate.try_move(mov) {
 			Some(response) => {
-				self.handle_action_response(response);
 				let mut bind = self.visual_board.bind_mut();
 				bind.set_board_state(self.gamestate.board().clone());
 				bind.redraw();
+				drop(bind);
+				self.handle_action_response(response);
 			}
 			None => {
-				godot_warn!("cannot make the move {mov:?}");
 				self.visual_board.bind_mut().redraw();
 			}
 		}
@@ -73,40 +81,20 @@ impl InGame {
 			.update_rule(index, self.gamestate.rules().as_vec()[index]);
 	}
 
-	fn handle_current_action(&mut self) {
-		match self.gamestate.current_action() {
-			Action::Move {
-				added_on_turn_start: _,
-			} => {
-				// TODO get player input
-				let mov = Move::new(Pos::new_const::<4, 1>(), Pos::new_const::<4, 3>());
-				match self.gamestate.try_move(mov) {
-					Some(response) => self.handle_action_response(response),
-					None => godot_warn!("cannot make the move {mov:?}"),
-				}
-			}
-			Action::Promote {
-				id_to_promote,
-				options,
-			} => {
-				// TODO get player input
-				let choice = options[0];
-				let response = self.gamestate.promote(choice);
-				self.handle_action_response(response);
-			}
-			Action::Reroll => {
-				// TODO get player input
-				let response = self.gamestate.reroll_rule(0);
-				self.handle_action_response(response);
-			}
-		}
+	fn on_do_promote(&mut self, choice: logic::PieceKind) {
+		let response = self.gamestate.promote(choice);
+		let mut bind = self.visual_board.bind_mut();
+		bind.set_board_state(self.gamestate.board().clone());
+		bind.redraw();
+		drop(bind);
+		self.handle_action_response(response);
 	}
 
 	fn handle_action_response(&mut self, response: ActionResponse) {
 		match response {
 			ActionResponse::SameTurn => (),
 			ActionResponse::NewTurn => {
-				// TODO some visuals i think
+				self.update_turn_panels();
 			}
 			ActionResponse::GameEnd { win_color } => {
 				match win_color {
@@ -125,10 +113,55 @@ impl InGame {
 				self.visual_board.bind_mut().set_can_move(true);
 				self.rules_list.bind_mut().set_can_reroll(false);
 			}
-			Action::Promote { .. } => todo!(),
+			Action::Promote {
+				id_to_promote: _,
+				pos_to_promote,
+				options,
+			} => {
+				self.visual_board.bind_mut().set_can_move(false);
+				self.rules_list.bind_mut().set_can_reroll(false);
+				self.visual_board
+					.bind_mut()
+					.start_promotion(*pos_to_promote, options);
+			}
 			Action::Reroll => {
 				self.visual_board.bind_mut().set_can_move(false);
 				self.rules_list.bind_mut().set_can_reroll(true);
+
+				match self.gamestate.get_end_of_turn_color() {
+					Some(logic::PlayerColor::White) => self.white_reroll_counter.set_text("4"),
+					Some(logic::PlayerColor::Black) => self.black_reroll_counter.set_text("4"),
+					None => (),
+				}
+			}
+		}
+	}
+
+	fn update_turn_panels(&mut self) {
+		self.white_reroll_counter.set_text(
+			&self
+				.gamestate
+				.get_reroll_counter(logic::PlayerColor::White)
+				.to_string(),
+		);
+		self.black_reroll_counter.set_text(
+			&self
+				.gamestate
+				.get_reroll_counter(logic::PlayerColor::Black)
+				.to_string(),
+		);
+		match self.gamestate.current_player_color() {
+			logic::PlayerColor::White => {
+				self.white_turn_panel
+					.set_theme(&load::<Theme>("uid://bhdvcjo5l6rb8"));
+				self.black_turn_panel
+					.set_theme(&load::<Theme>("uid://3hrixjyc3qa"));
+			}
+			logic::PlayerColor::Black => {
+				self.white_turn_panel
+					.set_theme(&load::<Theme>("uid://r8diie66udx2"));
+				self.black_turn_panel
+					.set_theme(&load::<Theme>("uid://bvyyvml0r4ngn"));
 			}
 		}
 	}

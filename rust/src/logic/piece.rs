@@ -1,4 +1,5 @@
 use super::rule::RuleSet;
+use godot::prelude::GodotConvert;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Piece {
@@ -7,7 +8,8 @@ pub struct Piece {
 	pub has_moved: bool,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, GodotConvert)]
+#[godot(via = u8)]
 pub enum PieceKind {
 	Pawn,
 	Knight,

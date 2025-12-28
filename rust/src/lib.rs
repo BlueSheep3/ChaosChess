@@ -13,6 +13,7 @@
 
 mod ingame;
 mod logic;
+mod macros;
 
 use godot::{
 	init::{ExtensionLibrary, gdextension},

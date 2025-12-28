@@ -1,0 +1,20 @@
+[gd_resource type="Theme" load_steps=2 format=3 uid="uid://bhdvcjo5l6rb8"]
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_rpr2v"]
+bg_color = Color(0.90794206, 0.9079416, 0.90794164, 1)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.17999998, 0.25200006, 0.9, 1)
+corner_radius_top_left = 4
+corner_radius_top_right = 4
+corner_radius_bottom_right = 4
+corner_radius_bottom_left = 4
+expand_margin_left = 2.0
+expand_margin_top = 2.0
+expand_margin_right = 2.0
+expand_margin_bottom = 2.0
+
+[resource]
+PanelContainer/styles/panel = SubResource("StyleBoxFlat_rpr2v")

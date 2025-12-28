@@ -1,6 +1,9 @@
-use crate::logic;
+use crate::{connect_signal, logic};
 use godot::{
-	classes::{Button, Label, VBoxContainer},
+	classes::{
+		Button, Control, IPanelContainer, Label, PanelContainer, Texture2D, TextureRect,
+		VBoxContainer,
+	},
 	prelude::*,
 };
 
@@ -9,6 +12,8 @@ use godot::{
 pub struct RulesList {
 	#[init(node = "RerollInfoLabel")]
 	reroll_text: OnReady<Gd<Label>>,
+	#[export]
+	rule_buttons_parent: OnEditor<Gd<Control>>,
 
 	can_reroll: bool,
 
@@ -23,32 +28,27 @@ impl RulesList {
 
 impl RulesList {
 	pub fn redraw_rules(&mut self, rules: logic::RuleSet) {
-		// the first node is the reroll_text node
-		for mut child in self.base().get_children().iter_shared().skip(1) {
+		for mut child in self.rule_buttons_parent.get_children().iter_shared() {
 			child.queue_free();
 		}
 
 		for (i, rule) in rules.as_vec().iter().enumerate() {
-			let mut button = Button::new_alloc();
-			button.set_text(rule.get_name());
-			button.set_disabled(!self.can_reroll);
-			button
-				.signals()
-				.pressed()
-				.connect_other(self, move |s| s.on_click_rule(i));
-			self.base_mut().add_child(&button);
+			let mut button = RuleButton::spawn(*rule);
+			button.bind_mut().set_disabled(!self.can_reroll);
+			connect_signal!(button, pressed, self, move |s| s.on_click_rule(i));
+			self.rule_buttons_parent.add_child(&button);
 		}
 	}
 
 	pub fn update_rule(&mut self, index: usize, rule: logic::Rule) {
-		let Some(child) = self.base().get_child((1 + index) as i32) else {
+		let Some(child) = self.rule_buttons_parent.get_child(index as i32) else {
 			panic!(
 				"index {index} was not in bounds of RulesList. (len = {})",
 				self.base().get_child_count()
 			);
 		};
-		let mut button = child.cast::<Button>();
-		button.set_text(rule.get_name());
+		let mut button = child.cast::<RuleButton>();
+		button.bind_mut().update_rule(rule);
 	}
 
 	pub fn set_can_reroll(&mut self, can_reroll: bool) {
@@ -57,9 +57,9 @@ impl RulesList {
 			true => "Click a Rule to reroll it!",
 			false => "",
 		});
-		for child in self.base().get_children().iter_shared().skip(1) {
-			let mut button = child.cast::<Button>();
-			button.set_disabled(!can_reroll);
+		for child in self.rule_buttons_parent.get_children().iter_shared() {
+			let mut button = child.cast::<RuleButton>();
+			button.bind_mut().set_disabled(!can_reroll);
 		}
 	}
 
@@ -69,6 +69,57 @@ impl RulesList {
 			return;
 		}
 		self.signals().reroll_rule().emit(index as u32);
-		// self.set_can_reroll(false);
+	}
+}
+
+#[derive(GodotClass)]
+#[class(init, base = PanelContainer)]
+pub struct RuleButton {
+	#[export]
+	name: OnEditor<Gd<Label>>,
+	#[export]
+	desc: OnEditor<Gd<Label>>,
+	#[export]
+	icon: OnEditor<Gd<TextureRect>>,
+	#[export]
+	button: OnEditor<Gd<Button>>,
+
+	base: Base<PanelContainer>,
+}
+
+impl RuleButton {
+	fn spawn(rule: logic::Rule) -> Gd<Self> {
+		let node = load::<PackedScene>("uid://cw0jbm40mgsf4");
+		let node = node.instantiate().unwrap();
+		let mut node = node.cast::<Self>();
+		node.bind_mut().update_rule(rule);
+		node
+	}
+}
+
+#[godot_api]
+impl IPanelContainer for RuleButton {
+	fn ready(&mut self) {
+		connect_signal!(self.button, pressed, self, |s| s.signals().pressed().emit());
+	}
+}
+
+#[godot_api]
+impl RuleButton {
+	#[signal]
+	fn pressed();
+}
+
+impl RuleButton {
+	fn update_rule(&mut self, rule: logic::Rule) {
+		self.name.set_text(rule.get_name());
+		self.desc.set_text(rule.get_desc());
+		if rule.get_icon() != "" {
+			self.icon.set_texture(&load::<Texture2D>(rule.get_icon()));
+		}
+	}
+
+	fn set_disabled(&mut self, disabled: bool) {
+		self.button.set_disabled(disabled);
 	}
 }

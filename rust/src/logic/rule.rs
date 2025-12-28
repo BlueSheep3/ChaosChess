@@ -11,7 +11,7 @@ impl RuleSet {
 	}
 
 	pub fn new(count: usize, rng: &mut ChaCha12Rng) -> Self {
-		if count > MAX_RULE_COUNT {
+		if count + 1 > MAX_RULE_COUNT {
 			panic!("too many rules: cannot create a ruleset with {count} rules");
 		}
 
@@ -19,7 +19,7 @@ impl RuleSet {
 			rules: Vec::with_capacity(count),
 		};
 		for _ in 0..count {
-			let new_rule = get_random_rule_not_in_ruleset(&rules, rng);
+			let new_rule = get_random_rule_not_in_ruleset(&rules, None, rng);
 			rules.rules.push(new_rule);
 		}
 		rules
@@ -30,8 +30,8 @@ impl RuleSet {
 	}
 
 	pub fn reroll_rule(&mut self, index: usize, rng: &mut ChaCha12Rng) {
-		self.rules.remove(index);
-		let new_rule = get_random_rule_not_in_ruleset(self, rng);
+		let prev_rule = self.rules.remove(index);
+		let new_rule = get_random_rule_not_in_ruleset(self, Some(prev_rule), rng);
 		self.rules.insert(index, new_rule);
 	}
 
@@ -40,17 +40,21 @@ impl RuleSet {
 	}
 }
 
-fn get_random_rule_not_in_ruleset(ruleset: &RuleSet, rng: &mut ChaCha12Rng) -> Rule {
+fn get_random_rule_not_in_ruleset(
+	ruleset: &RuleSet,
+	prev_rule: Option<Rule>,
+	rng: &mut ChaCha12Rng,
+) -> Rule {
 	loop {
 		let rule = get_random_rule(rng);
-		if !ruleset.is_enabled(rule) {
+		if !ruleset.is_enabled(rule) && Some(rule) != prev_rule {
 			return rule;
 		}
 	}
 }
 
 macro_rules! rules {
-	($([$id:literal, $ident:ident, $name:literal];)*) => {
+	($([$id:literal, $ident:ident, $name:literal, $desc:literal, $icon:literal $(,)?];)*) => {
 		#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 		pub enum Rule {
 			$($ident,)*
@@ -68,9 +72,21 @@ macro_rules! rules {
 		}
 
 		impl Rule {
-			pub fn get_name(self) -> &'static str {
+			pub const fn get_name(self) -> &'static str {
 				match self {
 					$(Self::$ident => $name,)*
+				}
+			}
+
+			pub const fn get_desc(self) -> &'static str {
+				match self {
+					$(Self::$ident => $desc,)*
+				}
+			}
+
+			pub const fn get_icon(self) -> &'static str {
+				match self {
+					$(Self::$ident => $icon,)*
 				}
 			}
 		}
@@ -78,12 +94,28 @@ macro_rules! rules {
 }
 
 rules! {
-	[0, Foo, "Foo"];
-	[1, Bar, "Bar"];
-	[2, Baz, "Baz"];
-	[3, ImmortalPawns, "Immortal Pawns"];
-	[4, BackwardsPawns, "Backwards Pawns"]; // not implemented
-	[5, KingCantTake, "Kings can't take"]; // not implemented
-	[6, SwapRookBishopMoves, "Swap Rook and Bishop Moves"];
-	[7, NoTakeSameValue, "No even trades"];
+	[
+		0, ImmortalPawns, "Immortal Pawns",
+		"Pawns cannot be killed", "",
+	];
+	[ // not implemented
+		1, BackwardsPawns, "Backwards Pawns",
+		"Pawns can do their usual moves backwards", "",
+	];
+	[
+		2, KingCantTake, "Helpless King",
+		"Kings cannot take anything", "",
+	];
+	[
+		3, SwapRookBishopMoves, "Swap Rook and Bishop Moves",
+		"Swaps the possible moves of Rooks and Bishops", "",
+	];
+	[
+		4, NoTakeSameValue, "No even trades",
+		"You cannot take if both Pieces have the same value", "",
+	];
+	[
+		5, EarlyPromote, "Early Promotion",
+		"Pawns promote from Rank 6 and onwards", "",
+	];
 }

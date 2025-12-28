@@ -1,0 +1,21 @@
+[gd_scene load_steps=3 format=3 uid="uid://cdysve806p3lm"]
+
+[ext_resource type="PackedScene" uid="uid://8twuh3lqew6b" path="res://scenes/piece.tscn" id="1_i3dbk"]
+
+[sub_resource type="CircleShape2D" id="CircleShape2D_i3dbk"]
+radius = 23.0
+
+[node name="PromotionPreviewPiece" type="PromotionPreviewPiece" node_paths=PackedStringArray("piece")]
+piece = NodePath("Piece")
+
+[node name="Piece" parent="." instance=ExtResource("1_i3dbk")]
+
+[node name="Sprite2D" parent="Piece" index="0"]
+self_modulate = Color(1, 1, 1, 0.5019608)
+
+[node name="Area2D" type="Area2D" parent="."]
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="Area2D"]
+shape = SubResource("CircleShape2D_i3dbk")
+
+[editable path="Piece"]

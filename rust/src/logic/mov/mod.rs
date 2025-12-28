@@ -138,6 +138,9 @@ pub fn try_valid_move(
 	// function fails or not.
 
 	let this_move_is_a_take = if is_takable && is_possible_take(from_piece, mov, rules) {
+		if rules.is_enabled(Rule::KingCantTake) && from_piece.kind == PieceKind::King {
+			return None;
+		}
 		true
 	} else if is_possible_walk(from_piece, mov, rules) && board.pieces.get(mov.to).is_none() {
 		false
@@ -261,16 +264,21 @@ pub fn try_valid_move(
 
 pub fn find_all_promotable_pieces<'a>(
 	board: &'a Board,
-	_rules: &RuleSet,
+	rules: &RuleSet,
 ) -> impl Iterator<Item = PieceInst<'a>> {
 	board.pieces.unordered_inst_iter().filter(|p| {
 		let piece = p.piece();
 		if piece.kind != PieceKind::Pawn {
 			return false;
 		}
+		let min_black_rank = if rules.is_enabled(Rule::EarlyPromote) {
+			2
+		} else {
+			0
+		};
 		match piece.color {
-			PieceColor::White => p.pos().y() == (BOARD_LEN - 1) as u8,
-			PieceColor::Black => p.pos().y() == 0,
+			PieceColor::White => p.pos().y() >= (BOARD_LEN - 1) as u8 - min_black_rank,
+			PieceColor::Black => p.pos().y() <= min_black_rank,
 		}
 	})
 }

@@ -80,6 +80,7 @@ pub enum Action {
 	},
 	Promote {
 		id_to_promote: usize,
+		pos_to_promote: Pos,
 		// options must never be empty
 		options: Vec<PieceKind>,
 	},
@@ -125,12 +126,24 @@ impl GameState {
 		}
 	}
 
+	pub fn get_end_of_turn_color(&self) -> Option<PlayerColor> {
+		self.has_added_reroll_this_turn
+			.then(|| self.current_player_color())
+	}
+
 	pub fn current_action(&self) -> &Action {
 		&self.actions[0]
 	}
 
 	pub fn rules_count(&self) -> usize {
 		self.rules.count()
+	}
+
+	pub fn get_reroll_counter(&self, player: PlayerColor) -> usize {
+		match player {
+			PlayerColor::White => (self.turn_counter + 1) % 8 / 2,
+			PlayerColor::Black => ((self.turn_counter % 8 / 2) + 2) % 4,
+		}
 	}
 
 	// ############################ DOING ACTIONS ############################
@@ -152,6 +165,7 @@ impl GameState {
 		let mut promote_actions = find_all_promotable_pieces(&self.board, &self.rules)
 			.map(|p| Action::Promote {
 				id_to_promote: p.id(),
+				pos_to_promote: p.pos(),
 				options: get_promotion_options(&self.rules),
 			})
 			.collect::<Vec<_>>();
@@ -164,6 +178,7 @@ impl GameState {
 	pub fn promote(&mut self, promotion_choice: PieceKind) -> ActionResponse {
 		let Action::Promote {
 			id_to_promote,
+			pos_to_promote: _,
 			options,
 		} = self.current_action()
 		else {
@@ -193,7 +208,7 @@ impl GameState {
 
 	fn on_action_finished(&mut self) -> ActionResponse {
 		if self.actions.is_empty() {
-			if matches!(self.turn_counter % 8, 7 | 4)
+			if matches!(self.turn_counter % 8, 6 | 3)
 				&& !self.has_added_reroll_this_turn
 				&& self.rules.count() != 0
 			{
