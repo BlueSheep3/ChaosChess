@@ -2,12 +2,16 @@ use rand_chacha::{ChaCha12Rng, rand_core::RngCore as _};
 
 #[derive(Debug, Clone)]
 pub struct RuleSet {
-	rules: Vec<Rule>,
+	pub vec: Vec<Rule>,
 }
 
 impl RuleSet {
 	pub fn is_enabled(&self, rule: Rule) -> bool {
-		self.rules.contains(&rule)
+		self.vec.contains(&rule)
+	}
+
+	pub fn from_vec(vec: Vec<Rule>) -> Self {
+		Self { vec }
 	}
 
 	pub fn new(count: usize, rng: &mut ChaCha12Rng) -> Self {
@@ -15,28 +19,22 @@ impl RuleSet {
 			panic!("too many rules: cannot create a ruleset with {count} rules");
 		}
 
-		let mut rules = Self {
-			rules: Vec::with_capacity(count),
-		};
+		let mut rules = Self::from_vec(Vec::with_capacity(count));
 		for _ in 0..count {
 			let new_rule = get_random_rule_not_in_ruleset(&rules, None, rng);
-			rules.rules.push(new_rule);
+			rules.vec.push(new_rule);
 		}
 		rules
 	}
 
 	pub fn count(&self) -> usize {
-		self.rules.len()
+		self.vec.len()
 	}
 
 	pub fn reroll_rule(&mut self, index: usize, rng: &mut ChaCha12Rng) {
-		let prev_rule = self.rules.remove(index);
+		let prev_rule = self.vec.remove(index);
 		let new_rule = get_random_rule_not_in_ruleset(self, Some(prev_rule), rng);
-		self.rules.insert(index, new_rule);
-	}
-
-	pub fn as_vec(&self) -> &Vec<Rule> {
-		&self.rules
+		self.vec.insert(index, new_rule);
 	}
 }
 

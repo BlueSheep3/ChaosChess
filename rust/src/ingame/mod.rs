@@ -78,7 +78,7 @@ impl InGame {
 		self.handle_action_response(response);
 		self.rules_list
 			.bind_mut()
-			.update_rule(index, self.gamestate.rules().as_vec()[index]);
+			.update_rule(index, self.gamestate.rules().vec[index]);
 	}
 
 	fn on_do_promote(&mut self, choice: logic::PieceKind) {

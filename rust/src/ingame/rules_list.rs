@@ -32,7 +32,7 @@ impl RulesList {
 			child.queue_free();
 		}
 
-		for (i, rule) in rules.as_vec().iter().enumerate() {
+		for (i, rule) in rules.vec.iter().enumerate() {
 			let mut button = RuleButton::spawn(*rule);
 			button.bind_mut().set_disabled(!self.can_reroll);
 			connect_signal!(button, pressed, self, move |s| s.on_click_rule(i));

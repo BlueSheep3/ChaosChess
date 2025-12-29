@@ -8,7 +8,7 @@ mod tests;
 pub use self::{
 	board::Board,
 	mov::Move,
-	piece::{Piece, PieceColor, PieceKind, PieceValue},
+	piece::{Piece, PieceColor, PieceKind},
 	pos::Pos,
 	rule::{Rule, RuleSet},
 };
@@ -95,11 +95,8 @@ pub enum ActionResponse {
 }
 
 impl GameState {
-	pub fn new_standard(rules_count: usize, mut rng: ChaCha12Rng) -> Self {
-		let board = Board::new_standard();
-		let rules = RuleSet::new(rules_count, &mut rng);
+	pub fn new(board: Board, rules: RuleSet, rng: ChaCha12Rng) -> Self {
 		let actions = get_new_turn_actions(&rules);
-
 		Self {
 			board,
 			actions,
@@ -108,6 +105,12 @@ impl GameState {
 			turn_counter: 0,
 			has_added_reroll_this_turn: false,
 		}
+	}
+
+	pub fn new_standard(rules_count: usize, mut rng: ChaCha12Rng) -> Self {
+		let board = Board::new_standard();
+		let rules = RuleSet::new(rules_count, &mut rng);
+		Self::new(board, rules, rng)
 	}
 
 	pub fn board(&self) -> &Board {
@@ -200,6 +203,13 @@ impl GameState {
 	pub fn reroll_rule(&mut self, index: usize) -> ActionResponse {
 		assert!(matches!(self.current_action(), Action::Reroll));
 		self.rules.reroll_rule(index, &mut self.rng);
+		self.actions.remove(0);
+		self.on_action_finished()
+	}
+
+	pub fn force_rule(&mut self, index: usize, rule: Rule) -> ActionResponse {
+		assert!(matches!(self.current_action(), Action::Reroll));
+		self.rules.vec[index] = rule;
 		self.actions.remove(0);
 		self.on_action_finished()
 	}

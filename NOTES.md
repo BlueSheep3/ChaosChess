@@ -5,41 +5,99 @@ to the precise definitions of the terminology.
 
 - [ ] when moving a bishop, that one swaps with a rook
 - [ ] pawns can move and take backwards
-- [ ] every move has a 50% chance to do nothing
 - [ ] the board wraps around horizontally
 - [ ] queens can knight jump
 - [ ] pawns can do knight movement
 - [ ] when moving a rook, that one swaps with a bishop
-- [ ] taking a piece instead just swaps it with the taker(check still works and you can't move into check)
+- [ ] taking a piece instead just swaps it with the taker
+      (check still works and you can't move into check)
 - [ ] if you can take a piece, you have to
-- [ ] promotion is random
 - [ ] knight can't jump over pieces(2 first then 90° turn and 1)
 - [ ] queen moves like king
 - [ ] pawns promote to kings when moving to row 7 and 8
 - [ ] pawns can move right left like a rook
-- [ ] promotion happens when moving to row 6 and after
-- [ ] pawns can always move 2 spaces forward even if it takes or even if it takes your own piece or off the board but dies
+- [x] promotion happens when moving to row 6 and after
+- [ ] pawns can always move 2 spaces forward even if it takes
+      or even if it takes your own piece or off the board but dies
 - [ ] queens can't take pawns
 - [ ] bishops can move one space cardinally
 - [ ] king can move 2 spaces knight moves as well
 - [ ] knights move in 2, 2 instead of 2, 1
-- [ ] king can't take
+- [x] king can't take
 - [ ] knights can teleport anywhere but can't take
 - [ ] rooks can do the taking moves of pawns
 - [ ] pawns can not take nor move to en passante
 - [ ] lonely pieces can't move(lonely: 3x3 square only has this piece)
-- [ ] you get 2 moves in one turn but can not check or take the king(not even in in-between moves and can't move king into check either not even in in-between moves)
-- [ ] pieces with the same value cant take each other
-- [ ] pawns are immortal
+- [ ] you get 2 moves in one turn but can not check or take the king
+      (not even in in-between moves and can't move king into check either
+      not even in in-between moves)
+- [x] pieces with the same value cant take each other
+- [x] pawns are immortal
 - [ ] pawns can move diagonally even with no piece there
 - [ ] a pawn can do 1 free non taking moves in per turn(free: doesn't use turn move)
-- [ ] you can castle even if king or rook already moved
+- [/] king can castle with any piece
 - [ ] knights can do the non taking moves of pawns
 - [ ] pieces can't move to lonely spaces
 - [ ] taking rerolls a rule of the takers choice
 - [ ] taking rerolls a rule of the victims choice
 - [ ] taking a piece of lower value means your piece dies
 - [ ] you can take your own pieces
+- [ ] all pieces can move and take to the center 4 squares
+- [ ] queen is like a king having to move out of check
+- [ ] any piece without another piece in front of it can't move
+- [ ] any piece without another piece behind it can't move
+- [ ] any move made repeats 2 times or until no longer valid
+- [ ] pawns take the opponents pieces to the left and right of them after walking
+- [ ] knight moves take the 4 adjacent pieces along with them
+- [ ] walking somewhere takes the piece 1 space in front of it
+- [ ] taking your own pieces is possible, but it swaps them instead
+- [ ] if a move in a cardinal direction is made to right before another piece,
+      then that piece walks as far as it can in that same direction
+- [ ] all moves can move at most 3 spaces of king distance away
+- [ ] players swap sides. the next rule is forced to replace this one, switching it back
+- [ ] when a piece becomes lonely it is removed
+- [ ] any chain of exactly 4 pieces is immortal(adjacency 8)
+- [ ] taking a piece makes it appear(taking) at their original position
+- [ ] the pieces furthes to their promotion rank are immortal
+- [ ] no piece can take forwards(neutral still works)
+- [ ] when you move a pawn then all your pawns that can will do the same move
+- [ ] when you move a non pawn then all your non pawns that can will do the same move
+- [ ] when you move a non pawn then all your opponents non pawns that can will do the same move
+- [ ] when taking a piece, you instead lower it's value and your piece does not move
+      (knight is lower than bishop and it doesn't apply to king or pawn)
+- [ ] when taking a piece, you instead your piece increases it's value
+      (knight is lower than bishop and it doesn't apply to king)
+- [ ] castling can be done for any relative position by any of your pieces
+- [ ] each turn on each king a win square is spawned,
+      which lets the opponent king win if it lands on it
+- [ ] when the king moves then all connected(even indirectly) pieces walk with it(adjacency 4)
+- [ ] taking a piece with value of at least 5 lets you promote a pawn of your choice
+- [ ] moving backwards lets you do another move and disables this rule until the next turn
+- [ ] each non pawn move you promote an opponents pawn into your choice
+- [ ] all non king or pawns promote to king or pawn on the third rank
+- [ ] when there is no check any piece with no moves is removed
+- [ ] on any capture, the pieces with the highest possible moves are removed
+- [ ] any piece that can move 6 spaces long is removed
+- [ ] nobody can do takes
+- [ ] no piece can move less than 3 manhattan distance
+- [ ] piece moves have to move a prime king distance
+- [ ] each piece has the moves of the piece directly behind it instead of it's own
+      (not considering this rule)(if it is nothing then they have their own)
+- [ ] every piece makes an en-passant square on their move start that can be taken by any take
+- [ ] knights can also move exactly 3 in a cardinal direction
+- [ ] board wraps around vertically, but you cant take through the wrap-around
+- [ ] you can spend your turn to make an extra move in your next turn
+- [ ] only pieces in a rectangle made by opposing kings can move
+- [ ] after moving a piece, if it does not threaten a piece then it has to move again
+- [ ] the player with more pieces has to sacrifice a piece(if possible in 1 move)
+      (sacrifice: move it to a place where it can be attacked by an enemy but an
+      opponent piece there can not be taken by you)
+- [ ] pawns in line of sight of a rook can do knight moves
+- [ ] rooks and bishops leave en-passant trails
+- [ ] all rules are inactive
+- [ ] when a piece is taken then the piece at the position mirrored at the x axis is taken too
+- [ ] bishops, rooks and knights cycle their moves and queens and kings swap their moves
+- [ ] pawns can castle with other pawns
 
 
 
@@ -164,7 +222,10 @@ and not the absolute starting and ending positions.
 `legal moves of X`: The list of `moves` that `X` can actually do.
 `promotion`: The act of changing the kind of a pawn to something else (this preserves its `id`).
 Free choice by the player that pawn belongs to if not specified.\
-`castle`: The king and rook moving together. The king moves first, and then the rook moves.
+`castle`: The king and rook moving together. The rook moves first, and then the king moves.
+(The reason for this is that this is the only order where the moves always make sense.
+If you move the king first a castle with 1 space in between will try to first move
+the king onto the rook.)
 These positions must usually be empty, but these moves can still take.\
 `win`: something that would end the game.
 This is usually `killing` the king (more generally, `killing` a `piece` with infinite `value`).
