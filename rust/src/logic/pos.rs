@@ -65,6 +65,7 @@ mod internals {
 			}
 		}
 
+		#[allow(dead_code)]
 		pub const fn new_const<const X: u8, const Y: u8>() -> Self {
 			const { assert!((X as usize) < BOARD_LEN && (Y as usize) < BOARD_LEN) }
 			Self { x: X, y: Y }

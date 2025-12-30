@@ -11,9 +11,10 @@ config_version=5
 [application]
 
 config/name="Chaos Chess"
+config/version="0.0.0"
 run/main_scene="res://scenes/root.tscn"
 config/features=PackedStringArray("4.5", "Forward Plus")
-config/icon="res://sprites/icon.svg"
+config/icon="uid://c2e3j1003fpa1"
 
 [display]
 

@@ -6,7 +6,7 @@ pub struct RuleSet {
 }
 
 impl RuleSet {
-	pub fn is_enabled(&self, rule: Rule) -> bool {
+	pub fn has(&self, rule: Rule) -> bool {
 		self.vec.contains(&rule)
 	}
 
@@ -45,7 +45,7 @@ fn get_random_rule_not_in_ruleset(
 ) -> Rule {
 	loop {
 		let rule = get_random_rule(rng);
-		if !ruleset.is_enabled(rule) && Some(rule) != prev_rule {
+		if !ruleset.has(rule) && Some(rule) != prev_rule {
 			return rule;
 		}
 	}
@@ -94,26 +94,38 @@ macro_rules! rules {
 rules! {
 	[
 		0, ImmortalPawns, "Immortal Pawns",
-		"Pawns cannot be killed", "",
+		"Pawns cannot be killed.", "",
 	];
-	[ // not implemented
+	[
 		1, BackwardsPawns, "Backwards Pawns",
-		"Pawns can do their usual moves backwards", "",
+		"Pawns can do their usual moves backwards.", "",
 	];
 	[
 		2, KingCantTake, "Helpless King",
-		"Kings cannot take anything", "",
+		"Kings cannot take anything.", "",
 	];
 	[
-		3, SwapRookBishopMoves, "Swap Rook and Bishop Moves",
-		"Swaps the possible moves of Rooks and Bishops", "",
+		3, SwapRBMoves, "Swap Rook and Bishop Moves",
+		"Swaps the possible moves of rooks and bishops.", "",
 	];
 	[
 		4, NoTakeSameValue, "No even trades",
-		"You cannot take if both Pieces have the same value", "",
+		"You cannot take if both pieces have the same value.", "",
 	];
 	[
 		5, EarlyPromote, "Early Promotion",
-		"Pawns promote from Rank 6 and onwards", "",
+		"Pawns promote from rank 6 and onwards.", "",
+	];
+	[
+		6, NoMoveBack, "Hold Forward",
+		"No piece can move backwards.", "",
+	];
+	[
+		7, EnPassantableStraights, "En Passant trails",
+		"Straight moves leave a trail of en passant positions.", "",
+	];
+	[
+		8, KingCastleWithAnything, "Kings Castle with anything",
+		"Kings can castle with any piece and even if they already moved.", "",
 	];
 }

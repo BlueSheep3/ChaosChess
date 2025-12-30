@@ -13,7 +13,6 @@ pub use self::{
 	rule::{Rule, RuleSet},
 };
 
-use self::mov::find_all_promotable_pieces;
 use rand_chacha::ChaCha12Rng;
 use std::fmt::Debug;
 
@@ -40,6 +39,10 @@ pub struct GameState {
 	/// This is typically only set during the last Reroll action.
 	/// This ensures that you only add one reroll per turn (ignoring non typical rerolls).
 	has_added_reroll_this_turn: bool,
+
+	/// Setting this to `false` will disable all checks of legality of moves.
+	/// (Currently there are no checks for legality, so this doesn't do anything)
+	check_legality: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -75,6 +78,7 @@ impl WinState {
 #[derive(Debug, Clone)]
 pub enum Action {
 	Move {
+		#[allow(dead_code)]
 		added_on_turn_start: bool,
 		// optional: bool,
 	},
@@ -104,6 +108,7 @@ impl GameState {
 			rng,
 			turn_counter: 0,
 			has_added_reroll_this_turn: false,
+			check_legality: true,
 		}
 	}
 
@@ -138,10 +143,6 @@ impl GameState {
 		&self.actions[0]
 	}
 
-	pub fn rules_count(&self) -> usize {
-		self.rules.count()
-	}
-
 	pub fn get_reroll_counter(&self, player: PlayerColor) -> usize {
 		match player {
 			PlayerColor::White => (self.turn_counter + 1) % 8 / 2,
@@ -160,12 +161,13 @@ impl GameState {
 			mov,
 			self.current_player_color(),
 			&self.rules,
+			self.check_legality,
 		)?;
 		self.board = board;
 
 		self.actions.remove(0);
 
-		let mut promote_actions = find_all_promotable_pieces(&self.board, &self.rules)
+		let mut promote_actions = mov::find_all_promotable_pieces(&self.board, &self.rules)
 			.map(|p| Action::Promote {
 				id_to_promote: p.id(),
 				pos_to_promote: p.pos(),
@@ -207,6 +209,8 @@ impl GameState {
 		self.on_action_finished()
 	}
 
+	// this is used in tests, but the dead_code warning still shows up
+	#[allow(dead_code)]
 	pub fn force_rule(&mut self, index: usize, rule: Rule) -> ActionResponse {
 		assert!(matches!(self.current_action(), Action::Reroll));
 		self.rules.vec[index] = rule;

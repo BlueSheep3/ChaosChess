@@ -11,24 +11,26 @@ use rand::SeedableRng as _;
 use rand_chacha::ChaCha12Rng;
 use std::str::FromStr as _;
 
-macro_rules! action_sequence {
-	[$gamestate:expr; $($player_color:ident [$($action:tt)*] $expected_response:tt;)*
-	-> $final_fen:literal;] => {{
-		let gamestate = action_sequence![
-			$gamestate;
-			$($player_color [$($action)*] $expected_response;)*
-		];
-		assert_eq!(gamestate.board.pieces.to_fen(), $final_fen);
-		gamestate
-	}};
+// #####################
+// # MACRO DEFINITIONS #
+// #####################
 
-	[$gamestate:expr; $($player_color:ident [$($action:tt)*] $expected_response:tt;)*] => {{
-		let mut gamestate = $gamestate;
-		loop {$(
-			assert_eq!(gamestate.current_player_color(), player_color!($player_color));
-			let response = action!(gamestate, $($action)*);
-			assert!(matches!(response, response!($expected_response)));
-		)* break;}
+macro_rules! action_sequence {
+	[$start_fen:tt [$($rule:ident),* $(,)?] $seed:literal $((legality $check_legal:literal))?; $(
+		$player_color:ident [$($action:tt)*] $expected_response:tt;
+		$(-> $fen_check:literal;)?
+	)*] => {{
+		let mut gamestate = new_gamestate!($start_fen [$($rule,)*] $seed);
+		$( gamestate.check_legality = $check_legal; )?
+		$(
+			loop {
+				assert_eq!(gamestate.current_player_color(), player_color!($player_color));
+				let _response = action!(gamestate, $($action)*);
+				assert!(matches!(_response, response!($expected_response)));
+				break;
+			}
+			$( assert_eq!(gamestate.board.pieces.to_fen(), $fen_check); )?
+		)*
 		gamestate
 	}};
 }
@@ -60,8 +62,25 @@ macro_rules! action {
 	($gamestate:expr, reroll $index:literal) => {
 		$gamestate.reroll_rule($index)
 	};
-	($gamestate:expr, force rule $index:literal $rule:expr) => {
-		$gamestate.force_rule($index, $rule)
+	($gamestate:expr, force rule $index:literal $rule:ident) => {
+		$gamestate.force_rule($index, Rule::$rule)
+	};
+}
+
+macro_rules! new_gamestate {
+	(standard [$($rule:ident,)*] $seed:literal) => {
+		GameState::new(
+			Board::new_standard(),
+			RuleSet::from_vec(vec![$(Rule::$rule,)*]),
+			ChaCha12Rng::seed_from_u64($seed),
+		)
+	};
+	($fen:literal [$($rule:ident,)*] $seed:literal) => {
+		GameState::new(
+			Board::from_pieces(Pieces::from_fen($fen).unwrap()),
+			RuleSet::from_vec(vec![$(Rule::$rule,)*]),
+			ChaCha12Rng::seed_from_u64($seed),
+		)
 	};
 }
 
@@ -77,6 +96,10 @@ macro_rules! player_color {
 	(w) => { PlayerColor::White };
 	(b) => { PlayerColor::Black };
 }
+
+// ################
+// # SIMPLE TESTS #
+// ################
 
 #[test]
 fn standard_pieces_fen() {
@@ -106,10 +129,10 @@ fn pieces_parse_fen() {
 }
 
 #[test]
-#[allow(unreachable_code, unused_variables)]
+#[allow(unreachable_code)]
 fn basic_pawn_moves() {
 	action_sequence![
-		GameState::new_standard(0, ChaCha12Rng::from_rng(&mut rand::rng()));
+		standard [] 0;
 		w [move "d2d4"] new;
 		b [move "c7c5"] new;
 		w [move "d4c5"] new;
@@ -122,7 +145,7 @@ fn basic_pawn_moves() {
 #[test]
 fn standard_to_en_passant_and_castle() {
 	action_sequence![
-		GameState::new_standard(0, ChaCha12Rng::from_rng(&mut rand::rng()));
+		standard [] 0;
 		w [move "c2c4"] new; // start pawns advanture
 		b [move "g7g6"] new; // move pawn out of way of bishop
 		w [move "c4c5"] new; // continue pawns adventure
@@ -133,28 +156,20 @@ fn standard_to_en_passant_and_castle() {
 		b [move "g8f6"] new; // move knight out of the way of castle
 		w [move "b1a3"] new; // waiting...
 		b [move "e8g8"] new; // ### castle move ###
-		-> "rnbq1rk1/ppp1ppbp/3P1np1/8/8/N6P/PP1PPPP1/R1BQKBNR";
+		-> "rnbq1!r!k1/ppp1pp!bp/3!P1!n!p1/8/8/!N6!P/PP1PPPP1/R1BQKBNR";
 	];
 }
 
-fn new_gamestate(fen: &str, rules: Vec<Rule>) -> GameState {
-	GameState::new(
-		Board::from_pieces(Pieces::from_fen(fen).unwrap()),
-		RuleSet::from_vec(rules),
-		ChaCha12Rng::from_rng(&mut rand::rng()),
-	)
-}
-
 #[test]
-#[allow(unreachable_code, unused_variables)]
+#[allow(unreachable_code)]
 fn immortal_en_passant() {
 	action_sequence![
-		new_gamestate("8/8/8/2p5/8/1P6/8/8", Vec::new());
+		"8/8/8/2p5/8/1P6/8/8" [] 0;
 		w [move "b3b5"] new;
 		b [move "c5b4"] new;
 	];
 	action_sequence![
-		new_gamestate("8/8/8/2p5/8/1P6/8/8", vec![Rule::ImmortalPawns]);
+		"8/8/8/2p5/8/1P6/8/8" [ImmortalPawns] 0;
 		w [move "b3b5"] new;
 		b [illegal move "c5b4"] new;
 	];
@@ -163,43 +178,122 @@ fn immortal_en_passant() {
 #[test]
 fn long_castle() {
 	action_sequence![
-		new_gamestate("8/8/8/K6R/8/8/8/8", Vec::new());
+		"8/8/8/K6R/8/8/8/8" [] 0;
 		w [move "a5c5"] new;
-		-> "8/8/8/1RK5/8/8/8/8";
+		-> "8/8/8/1!R!K5/8/8/8/8";
 	];
 }
 
 #[test]
 fn short_castle() {
 	action_sequence![
-		new_gamestate("8/8/8/K1R5/8/8/8/8", Vec::new());
+		"8/8/8/K1R5/8/8/8/8" [] 0;
 		w [move "a5c5"] new;
-		-> "8/8/8/1RK5/8/8/8/8";
+		-> "8/8/8/1!R!K5/8/8/8/8";
 	];
 }
 
 #[test]
 fn very_short_castle() {
 	action_sequence![
-		new_gamestate("8/8/8/KR6/8/8/8/8", Vec::new());
+		"8/8/8/KR6/8/8/8/8" [] 0;
 		w [move "a5c5"] new;
-		-> "8/8/8/1RK5/8/8/8/8";
+		-> "8/8/8/1!R!K5/8/8/8/8";
 	];
 }
 
 #[test]
 fn cant_take_castle() {
-	// this ignores legality
 	action_sequence![
-		new_gamestate("8/8/8/8/8/8/5k2/R3K3", Vec::new());
+		"8/8/8/8/8/8/5!k2/R3K3" [] 0 (legality false);
 		w [move "e1c1"] new;
 		b [move "f2e1"] new;
-		-> "8/8/8/8/8/8/8/3Rk3";
+		-> "8/8/8/8/8/8/8/3!R!k3";
 	];
 	action_sequence![
-		new_gamestate("8/8/8/8/8/8/5k2/R3K3", vec![Rule::NoTakeSameValue]);
+		"8/8/8/8/8/8/5!k2/R3K3" [NoTakeSameValue] 0 (legality false);
 		w [move "e1c1"] new;
 		b [move "f2e1"] new;
-		-> "8/8/8/8/8/8/8/2KRk3";
+		-> "8/8/8/8/8/8/8/2!K!R!k3";
+	];
+}
+
+// ##############
+// # LONG TESTS #
+// ##############
+
+#[test]
+#[allow(unreachable_code)]
+fn long_game0() {
+	action_sequence![
+		standard [SwapRBMoves, NoTakeSameValue, KingCantTake] 0;
+		w [move "e2e4"] new;
+		b [move "e7e5"] new;
+		w [move "g1f3"] new;
+		b [move "d7d6"] same;
+		b [force rule 0 BackwardsPawns] new;
+		w [move "f1c4"] new;
+		b [move "b8c6"] new;
+		w [move "c2c3"] same;
+		w [force rule 2 KingCastleWithAnything] new;
+		b [move "f7f5"] new;
+		w [move "d2d3"] new;
+		b [move "g8f6"] new;
+		w [move "e4e3"] new;
+		b [move "d6d5"] same;
+		b [force rule 1 ImmortalPawns] new;
+		w [move "c4b3"] new;
+		b [move "e5e4"] new;
+		w [move "f3d4"] same;
+		w [force rule 0 EarlyPromote] new;
+		b [move "c6d4"] new;
+		w [move "c3d4"] new;
+		b [move "f5f4"] new;
+		w [move "b1c3"] new;
+		b [move "c7c5"] same;
+		b [force rule 0 KingCantTake] new;
+		w [move "f2f3"] new;
+		b [move "c5c4"] new;
+		w [move "b3a4"] same;
+		w [force rule 1 EnPassantableStraights] new;
+		b [move "c8d7"] new;
+		w [move "d3e4"] new;
+		b [move "d5e4"] new;
+		w [move "f3e4"] new;
+		b [move "d8a5"] same;
+		b [force rule 2 ImmortalPawns] new;
+		w [move "b2b4"] new;
+		b [move "a5b6"] new;
+		w [move "e4e5"] same;
+		w [force rule 1 SwapRBMoves] new;
+		b [move "f6g4"] new;
+		w [move "d1g4"] new;
+		b [move "f4f3"] new;
+		w [move "g4d7"] new;
+		b [illegal move "e8d7"] new;
+		-> "r3kb1r/pp1!Q2pp/1!q6/4!P3/!B!P!p!P4/2!N1!P!p2/P5PP/R1B1K2R";
+	];
+}
+
+#[test]
+#[allow(unreachable_code)]
+fn random_game0() {
+	action_sequence![
+		standard [EnPassantableStraights, BackwardsPawns, KingCastleWithAnything] 0;
+		w [move "e2e4"] new;
+		b [move "f7f6"] new;
+		-> "rnbqkbnr/ppppp1pp/5!p2/8/4!P3/8/PPPP1PPP/RNBQKBNR";
+		w [illegal move "g1f2"] new;
+		w [move "f1c4"] new;
+		b [move "f6f7"] same;
+		b [force rule 2 SwapRBMoves] new;
+		w [illegal move "c4e4"] new;
+		-> "rnbqkbnr/ppppp!ppp/8/8/2!B1!P3/8/PPPP1PPP/RNBQK1NR";
+		w [move "c4d4"] new;
+		b [move "g7g6"] new;
+		w [move "g1f3"] same;
+		w [force rule 1 NoMoveBack] new;
+		b [move "h8d4"] new;
+		-> "rnbqkbn1/ppppp!p1p/6!p1/8/3!r!P3/5!N2/PPPP1PPP/RNBQK2R";
 	];
 }

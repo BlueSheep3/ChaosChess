@@ -89,7 +89,6 @@ impl PromotionPreviewPiece {
 		match_class! { event,
 			button @ InputEventMouseButton => {
 				if button.is_pressed() {
-					godot_print!("pressed promotion piece!");
 					self.signals().pressed().emit();
 				}
 			},

@@ -1,6 +1,6 @@
 use super::{
 	BOARD_LEN, Move,
-	piece::{Piece, PieceColor, PieceKind},
+	piece::{Piece, PieceKind},
 	pos::Pos,
 };
 use std::mem;
@@ -84,6 +84,7 @@ impl Board {
 	}
 }
 
+#[allow(unused_imports)]
 pub use pieces_internals::{PieceInst, PieceInstMut, Pieces};
 mod pieces_internals {
 	use super::{BOARD_LEN, Move, Piece, Pos};
@@ -109,6 +110,7 @@ mod pieces_internals {
 		this_id: usize,
 	}
 
+	#[allow(dead_code)]
 	impl Pieces {
 		#[must_use]
 		pub fn add_piece(&mut self, pos: Pos, piece: Piece) -> Option<PieceInstMut<'_>> {
@@ -213,6 +215,7 @@ mod pieces_internals {
 		}
 	}
 
+	#[allow(dead_code)]
 	impl<'a> PieceInstMut<'a> {
 		pub fn pos_piece(&self) -> &(Pos, Piece) {
 			self.id_lookup.get(&self.this_id).unwrap()
@@ -298,6 +301,7 @@ impl Pieces {
 		output
 	}
 
+	#[allow(dead_code)]
 	pub fn from_fen(fen: &str) -> Result<Self, FenParseError> {
 		let mut pieces = Self::default();
 		let ranks = fen.trim().split('/');
@@ -336,6 +340,7 @@ impl Pieces {
 	}
 }
 
+#[allow(dead_code)]
 #[derive(Debug, Error)]
 pub enum FenParseError {
 	#[error("tried to place a piece out of bounds: x = {}, y = {}", .0, .1)]

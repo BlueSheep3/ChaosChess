@@ -6,12 +6,14 @@ mod rules_list;
 use self::{board::Board as VisualBoard, rules_list::RulesList};
 use crate::{
 	connect_signal,
-	logic::{self, Action, ActionResponse, GameState, Move},
+	logic::{self, Action, ActionResponse, Board, GameState, Move, RuleSet},
 };
 use godot::{
-	classes::{Control, IControl, Label, PanelContainer, Theme},
+	classes::{Control, IControl, InputEvent, InputEventKey, Label, PanelContainer, Theme},
+	global::Key,
 	prelude::*,
 };
+use rand::RngCore as _;
 use rand_chacha::{ChaCha12Rng, rand_core::SeedableRng as _};
 
 #[derive(GodotClass)]
@@ -31,7 +33,12 @@ struct InGame {
 	#[export]
 	black_reroll_counter: OnEditor<Gd<Label>>,
 
-	#[init(val = GameState::new_standard(3, ChaCha12Rng::from_rng(&mut rand::rng())))]
+	// dummy empty gamestate
+	#[init(val = GameState::new(
+		Board::new_empty(),
+		RuleSet::from_vec(Vec::new()),
+		ChaCha12Rng::seed_from_u64(0),
+	))]
 	gamestate: GameState,
 
 	base: Base<Control>,
@@ -40,6 +47,9 @@ struct InGame {
 #[godot_api]
 impl IControl for InGame {
 	fn ready(&mut self) {
+		let seed = rand::rng().next_u64();
+		self.gamestate = GameState::new_standard(3, ChaCha12Rng::seed_from_u64(seed));
+
 		let mut bind = self.visual_board.bind_mut();
 		bind.set_board_state(self.gamestate.board().clone());
 		bind.redraw();
@@ -53,41 +63,71 @@ impl IControl for InGame {
 		connect_signal!(self.rules_list, reroll_rule, self, Self::on_reroll_rule);
 
 		self.update_which_action_can_be_done();
+
+		let rules = &self.gamestate.rules().vec;
+		godot_print!("standard {rules:?} 0x{seed:16x};");
+	}
+
+	fn input(&mut self, event: Gd<InputEvent>) {
+		match_class! { event,
+			key @ InputEventKey => {
+				if key.is_pressed() && key.get_keycode() == Key::F {
+					let fen = self.gamestate.board().pieces.to_fen();
+					godot_print!("-> \"{fen}\";");
+				}
+			},
+		}
 	}
 }
 
 impl InGame {
 	fn on_do_move(&mut self, mov: Move) {
+		let player = self.current_player_letter();
 		match self.gamestate.try_move(mov) {
 			Some(response) => {
+				let response_str = response_string(&response);
+
 				let mut bind = self.visual_board.bind_mut();
 				bind.set_board_state(self.gamestate.board().clone());
 				bind.redraw();
 				drop(bind);
 				self.handle_action_response(response);
+
+				godot_print!("{player} [move \"{mov}\"] {response_str};");
 			}
 			None => {
 				self.visual_board.bind_mut().redraw();
+
+				godot_print!("{player} [illegal move \"{mov}\"] new;");
 			}
 		}
 	}
 
 	fn on_reroll_rule(&mut self, index: u32) {
+		let player = self.current_player_letter();
 		let index = index as usize;
 		let response = self.gamestate.reroll_rule(index);
+		let response_str = response_string(&response);
 		self.handle_action_response(response);
 		self.rules_list
 			.bind_mut()
 			.update_rule(index, self.gamestate.rules().vec[index]);
+
+		let rule = self.gamestate.rules().vec[index];
+		godot_print!("{player} [force rule {index} {rule:?}] {response_str};");
 	}
 
 	fn on_do_promote(&mut self, choice: logic::PieceKind) {
+		let player = self.current_player_letter();
 		let response = self.gamestate.promote(choice);
+		let response_str = response_string(&response);
 		let mut bind = self.visual_board.bind_mut();
 		bind.set_board_state(self.gamestate.board().clone());
 		bind.redraw();
 		drop(bind);
 		self.handle_action_response(response);
+
+		godot_print!("{player} [promote {choice:?}] {response_str};");
 	}
 
 	fn handle_action_response(&mut self, response: ActionResponse) {
@@ -164,5 +204,20 @@ impl InGame {
 					.set_theme(&load::<Theme>("uid://bvyyvml0r4ngn"));
 			}
 		}
+	}
+
+	fn current_player_letter(&self) -> char {
+		match self.gamestate.current_player_color() {
+			logic::PlayerColor::White => 'w',
+			logic::PlayerColor::Black => 'b',
+		}
+	}
+}
+
+fn response_string(response: &ActionResponse) -> &'static str {
+	match response {
+		ActionResponse::SameTurn => "same",
+		ActionResponse::NewTurn => "new",
+		ActionResponse::GameEnd { .. } => "end",
 	}
 }

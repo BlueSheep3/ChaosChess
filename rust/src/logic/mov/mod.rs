@@ -84,8 +84,11 @@ pub fn try_move(
 	mov: Move,
 	this_player: PlayerColor,
 	rules: &RuleSet,
+	check_legality: bool,
 ) -> Option<(WinState, Board)> {
-	// TODO check legality of move
+	if check_legality {
+		// TODO check legality of move
+	}
 
 	try_valid_move(board, mov, this_player, rules)
 }
@@ -118,8 +121,8 @@ pub fn try_valid_move(
 	// ###################
 
 	// check if a castle is valid
-	let castle_rook_id = if is_castle_move(from_piece, mov.delta()) {
-		Some(get_castle_rook(&board, mov, from_piece.color)?)
+	let castle_rook_id = if is_castle_move(from_piece, mov.delta(), rules) {
+		Some(get_castle_rook(&board, mov, from_piece.color, rules)?)
 	} else {
 		None
 	};
@@ -178,18 +181,23 @@ pub fn try_valid_move(
 			// this may fail if the rook tries to move to the same
 			// position where it already was, in that case we just do nothing
 			_ = rook.relocate(rook_pos);
+			rook.piece_mut().has_moved = true;
 
+			let mut piece = board.pieces.get_mut(mov.from).unwrap();
 			assert!(
-				board.pieces.get_mut(mov.from).unwrap().relocate(mov.to),
+				piece.relocate(mov.to),
 				"mov.to should be empty during a castle"
 			);
+			piece.piece_mut().has_moved = true;
 		} else {
 			// this performs regular relocation
 			// this is also used during a castle if the rook no longer exists
+			let mut piece = board.pieces.get_mut(mov.from).unwrap();
 			assert!(
-				board.pieces.get_mut(mov.from).unwrap().relocate(mov.to),
+				piece.relocate(mov.to),
 				"kill should guarantee that mov.to is empty"
 			);
+			piece.piece_mut().has_moved = true;
 		}
 
 		// using mov.to to access the piece is a bit weird,
@@ -200,8 +208,8 @@ pub fn try_valid_move(
 		let delta = mov.delta();
 
 		// place en passant links on pawn double move
-		if is_pawn_double_move(piece, delta) {
-			let en_passant_pos = mov.to.strict_add([0, -pawn_forward(piece)]);
+		if is_pawn_double_move(piece, delta, rules) {
+			let en_passant_pos = mov.to.strict_add([0, -forward(piece.color)]);
 			board.push_future_link(en_passant_pos, id, true);
 		}
 
@@ -212,6 +220,19 @@ pub fn try_valid_move(
 			while pos != mov.to {
 				board.push_future_link(pos, id, false);
 				pos = pos.strict_add([dir.x, dir.y]);
+			}
+		}
+
+		if rules.has(Rule::EnPassantableStraights)
+			&& let Some(dir) = get_straight_dir(delta)
+		{
+			let mut pos = mov.from;
+			loop {
+				pos = pos.strict_add([dir.x, dir.y]);
+				if pos == mov.to {
+					break;
+				}
+				board.push_future_link(pos, id, false);
 			}
 		}
 	}
@@ -228,11 +249,7 @@ pub fn find_all_promotable_pieces<'a>(
 		if piece.kind != PieceKind::Pawn {
 			return false;
 		}
-		let min_black_rank = if rules.is_enabled(Rule::EarlyPromote) {
-			2
-		} else {
-			0
-		};
+		let min_black_rank = if rules.has(Rule::EarlyPromote) { 2 } else { 0 };
 		match piece.color {
 			PieceColor::White => p.pos().y() >= (BOARD_LEN - 1) as u8 - min_black_rank,
 			PieceColor::Black => p.pos().y() <= min_black_rank,
@@ -292,10 +309,6 @@ fn try_perform_kills_of_take(
 	killed_something.then_some((win_state, board))
 }
 
-fn is_piece_blocked(mover: Piece, blocker: Piece, _rules: &RuleSet) -> bool {
-	mover.color == blocker.color
-}
-
 fn is_piece_takable(attacker: Piece, victim: Piece, _rules: &RuleSet) -> bool {
 	attacker.color != victim.color
 }
@@ -313,13 +326,13 @@ fn kill_piece(
 		.by_id(victim_id)
 		.expect("piece_id should be the id of a piece on this board");
 
-	if rules.is_enabled(Rule::ImmortalPawns) && victim.piece().kind == PieceKind::Pawn {
+	if rules.has(Rule::ImmortalPawns) && victim.piece().kind == PieceKind::Pawn {
 		return None;
 	}
 
 	if let Some(attacker) = board.pieces.by_id(attacker_id) {
 		let [a, v] = [attacker.piece(), victim.piece()];
-		if rules.is_enabled(Rule::NoTakeSameValue) && a.get_value(rules) == v.get_value(rules) {
+		if rules.has(Rule::NoTakeSameValue) && a.get_value(rules) == v.get_value(rules) {
 			return None;
 		}
 	}
@@ -351,26 +364,34 @@ fn is_move_between_blocked(board: &Board, mov: Move, piece: Piece, rules: &RuleS
 // assumes that `piece` is at `mov.from`
 fn is_possible_move(piece: Piece, mov: Move, rules: &RuleSet) -> bool {
 	let delta = mov.delta();
+	let forward = forward(piece.color);
+
+	if rules.has(Rule::NoMoveBack) && delta.y * forward < 0 {
+		return false;
+	}
+
 	match piece.kind {
 		PieceKind::Pawn => {
-			let forward = pawn_forward(piece);
-			// regular move
-			(delta.y == forward && (-1..=1).contains(&delta.x))
-			// double move
-			|| (!piece.has_moved && delta.y == 2 * forward && delta.x == 0)
+			(rules.has(Rule::BackwardsPawns) || delta.y.signum() == forward)
+				&& (
+					// regular move
+					(delta.y.abs() == 1 && (-1..=1).contains(&delta.x))
+					// double move
+					|| (!piece.has_moved && delta.y.abs() == 2 && delta.x == 0)
+				)
 		}
 		PieceKind::Knight => {
 			(delta.x.abs() == 2 && delta.y.abs() == 1) || (delta.x.abs() == 1 && delta.y.abs() == 2)
 		}
 		PieceKind::Bishop => {
-			if rules.is_enabled(Rule::SwapRookBishopMoves) {
+			if rules.has(Rule::SwapRBMoves) {
 				(delta.x == 0) ^ (delta.y == 0)
 			} else {
 				delta.x.abs() == delta.y.abs() && delta != Vector2i::ZERO
 			}
 		}
 		PieceKind::Rook => {
-			if rules.is_enabled(Rule::SwapRookBishopMoves) {
+			if rules.has(Rule::SwapRBMoves) {
 				delta.x.abs() == delta.y.abs() && delta != Vector2i::ZERO
 			} else {
 				(delta.x == 0) ^ (delta.y == 0)
@@ -386,57 +407,85 @@ fn is_possible_move(piece: Piece, mov: Move, rules: &RuleSet) -> bool {
 			// regular move
 			((-1..=1).contains(&delta.x) && (-1..=1).contains(&delta.y) && delta != Vector2i::ZERO)
 			// castle
-			|| (!piece.has_moved && delta.y == 0 && delta.x.abs() == 2)
+			|| ((!piece.has_moved || rules.has(Rule::KingCastleWithAnything))
+				&& delta.y == 0 && delta.x.abs() == 2)
 		}
 	}
 }
 
 fn is_possible_take(piece: Piece, mov: Move, rules: &RuleSet) -> bool {
+	let delta = mov.delta();
+	let forward = forward(piece.color);
+
+	if rules.has(Rule::NoMoveBack) && delta.y * forward < 0 {
+		return false;
+	}
+
 	match piece.kind {
 		PieceKind::Pawn => {
-			let forward = pawn_forward(piece);
-			let delta = mov.delta();
-			delta.y == forward && delta.x.abs() == 1
+			(rules.has(Rule::BackwardsPawns) || delta.y.signum() == forward)
+				&& (delta.y.abs() == 1 && delta.x.abs() == 1)
+		}
+		PieceKind::King => {
+			if rules.has(Rule::KingCantTake) {
+				return false;
+			}
+			// regular move
+			(-1..=1).contains(&delta.x) && (-1..=1).contains(&delta.y) && delta != Vector2i::ZERO
+			// cannot take with castle
 		}
 		_ => is_possible_move(piece, mov, rules),
 	}
 }
 
 fn is_possible_walk(piece: Piece, mov: Move, rules: &RuleSet) -> bool {
+	let delta = mov.delta();
+	let forward = forward(piece.color);
+
+	if rules.has(Rule::NoMoveBack) && delta.y * forward < 0 {
+		return false;
+	}
+
 	match piece.kind {
 		PieceKind::Pawn => {
-			let forward = pawn_forward(piece);
-			let delta = mov.delta();
-			delta.x == 0 && (delta.y == forward || (!piece.has_moved && delta.y == 2 * forward))
+			(rules.has(Rule::BackwardsPawns) || delta.y.signum() == forward)
+				&& delta.x == 0
+				&& (delta.y.abs() == 1 || (!piece.has_moved && delta.y.abs() == 2))
 		}
 		_ => is_possible_move(piece, mov, rules),
 	}
 }
 
-fn pawn_forward(pawn: Piece) -> i32 {
-	match pawn.color {
+fn forward(color: PieceColor) -> i32 {
+	match color {
 		PieceColor::White => 1,
 		PieceColor::Black => -1,
 	}
 }
 
-// assumes that mov is a cardinal move starting at a king
-fn get_castle_rook(board: &Board, mov: Move, king_color: PieceColor) -> Option<usize> {
+// assumes that mov is a straight move starting at a king
+fn get_castle_rook(
+	board: &Board,
+	mov: Move,
+	king_color: PieceColor,
+	rules: &RuleSet,
+) -> Option<usize> {
 	// this would cause an infinite loop, which would be annoying to debug
 	debug_assert!(mov.delta() != Vector2i::ZERO);
 
-	let dir = get_cardinal_dir(mov.delta()).unwrap();
+	let dir = get_straight_dir(mov.delta()).unwrap();
 	let mut pos = mov.from;
 	loop {
 		pos = pos.add([dir.x, dir.y])?;
 		if let Some(piece) = board.pieces.get(pos) {
-			let p = piece.piece();
-			if p.color != king_color || p.kind != PieceKind::Rook || p.has_moved {
-				return None;
-			}
-			return Some(piece.id());
+			return can_castle_with_piece(king_color, piece.piece(), rules).then_some(piece.id());
 		}
 	}
+}
+
+fn can_castle_with_piece(king_color: PieceColor, piece: Piece, rules: &RuleSet) -> bool {
+	rules.has(Rule::KingCastleWithAnything)
+		|| (piece.color == king_color && piece.kind == PieceKind::Rook && !piece.has_moved)
 }
 
 // assumes that mov is possible
@@ -444,7 +493,7 @@ fn get_maybe_between_blocked_positions(_piece: Piece, mov: Move, _rules: &RuleSe
 	// piece will be used in the future, together with rules
 	// for some special rules around when a piece may be blocked
 
-	let Some(dir) = get_cardinal_dir(mov.delta()) else {
+	let Some(dir) = get_straight_dir(mov.delta()) else {
 		return Vec::new();
 	};
 
@@ -460,14 +509,17 @@ fn get_maybe_between_blocked_positions(_piece: Piece, mov: Move, _rules: &RuleSe
 	positions
 }
 
-fn get_cardinal_dir(delta: Vector2i) -> Option<Vector2i> {
+fn get_straight_dir(delta: Vector2i) -> Option<Vector2i> {
 	(delta.x.abs() == delta.y.abs() || ((delta.x == 0) ^ (delta.y == 0))).then(|| delta.sign())
 }
 
-fn is_pawn_double_move(piece: Piece, delta: Vector2i) -> bool {
-	piece.kind == PieceKind::Pawn && delta.x == 0 && delta.y == 2 * pawn_forward(piece)
+fn is_pawn_double_move(piece: Piece, delta: Vector2i, rules: &RuleSet) -> bool {
+	piece.kind == PieceKind::Pawn
+		&& (rules.has(Rule::BackwardsPawns) || delta.y.signum() == forward(piece.color))
+		&& delta.x == 0
+		&& delta.y.abs() == 2
 }
 
-fn is_castle_move(piece: Piece, delta: Vector2i) -> bool {
+fn is_castle_move(piece: Piece, delta: Vector2i, _rules: &RuleSet) -> bool {
 	piece.kind == PieceKind::King && delta.x.abs() == 2 && delta.y == 0
 }

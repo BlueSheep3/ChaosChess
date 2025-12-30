@@ -35,7 +35,7 @@ to the precise definitions of the terminology.
 - [x] pawns are immortal
 - [ ] pawns can move diagonally even with no piece there
 - [ ] a pawn can do 1 free non taking moves in per turn(free: doesn't use turn move)
-- [/] king can castle with any piece
+- [x] king can castle with any piece
 - [ ] knights can do the non taking moves of pawns
 - [ ] pieces can't move to lonely spaces
 - [ ] taking rerolls a rule of the takers choice
@@ -98,6 +98,7 @@ to the precise definitions of the terminology.
 - [ ] when a piece is taken then the piece at the position mirrored at the x axis is taken too
 - [ ] bishops, rooks and knights cycle their moves and queens and kings swap their moves
 - [ ] pawns can castle with other pawns
+- [x] swap bishop and rook moves
 
 
 
@@ -147,6 +148,10 @@ either on the line you are moving along, or at the end when performing a `walk`.
 `jumping`: A `move` that cannot be `blocked` (except at the end if this is a `walk`).
 `jump` may be combined with `walk` or `take` (for example: a knight may do a `jumping take`).\
 `grounded`: A `move` that can be `blocked`.
+
+`cardinal move`: a typical rook move.\
+`intercardinal move`: a typical bishop move.\
+`straight move`: a typical queen move.
 
 For example:\
 If the rule "taking a piece of lower value means your piece dies" is active,
