@@ -1,7 +1,5 @@
-use crate::logic::BOARD_LEN;
-
 use super::{
-	PlayerColor, Rule, WinState,
+	BOARD_LEN, PlayerColor, Rule, WinState,
 	board::{Board, PieceInst},
 	piece::{Piece, PieceColor, PieceKind, PieceValue},
 	pos::Pos,
@@ -103,6 +101,10 @@ pub fn try_valid_move(
 	// # POSSIBILITY CHECKS #
 	// ######################
 
+	if mov.from == mov.to {
+		return None;
+	}
+
 	let from_inst = board.pieces.get(mov.from)?;
 	let from_piece = from_inst.piece();
 	let from_id = from_inst.id();
@@ -119,6 +121,15 @@ pub fn try_valid_move(
 	// ###################
 	// # VALIDITY CHECKS #
 	// ###################
+
+	if rules.has(Rule::NoMoveWithPieceInFront) {
+		let forward = forward(from_piece.color);
+		if let Some(infront) = mov.from.add([0, forward])
+			&& board.pieces.get(infront).is_some()
+		{
+			return None;
+		}
+	}
 
 	// check if a castle is valid
 	let castle_rook_id = if is_castle_move(from_piece, mov.delta(), rules) {
@@ -164,6 +175,8 @@ pub fn try_valid_move(
 
 	// the kill_piece above might have killed this piece as well
 	if board.pieces.get(mov.from).is_some() {
+		// let do_relocate =
+
 		// the NOTES specify that, during a castle, the rook should move first
 		// and then the king. As a consequence, this means that the rook may trigger
 		// a kill or other side effects and only after all of that is finished should
@@ -275,38 +288,64 @@ fn try_perform_kills_of_take(
 	rules: &RuleSet,
 ) -> Option<(WinState, Board)> {
 	let mut win_state = WinState::new(false, false);
-	let mut killed_something = false;
+	// in order for this to be a take, you must kill at least one piece here
+	let mut is_valid_take = false;
 
-	// kill immediate piece
+	// The current approach to making a taking move is to first kill all pieces
+	// at the pos you are moving to and then relocate the piece there.
+	// However, this has the unintuitive consequence that you do not relocate to
+	// mov.to immediatly after killing the piece at mov.to.
+	// This creates a problem for Rule::TakingSwaps, because this either means that
+	// this function must handle the swapping (which is very bad) or means that
+	// the final relocation code has to deal with both mov.to being non empty
+	// and/or mov.from being empty but still swapping the pieces despite that.
+	// While the latter is possible to implement (but annoying), this behaviour
+	// is still unintuitive, because the rule states that the piece should swap
+	// immediatly when taking, which is observable if the linked takes have side-effects.
+	// On the other hand, it might be unintuitive that direct takes kill before having
+	// relocated the piece, while linked take kill after the relocation (if this new
+	// system were to be implemented).
+
+	// if rules.has(Rule::TakingSwaps) {
+	// 	// doing a swap via this rule still counts as a take,
+	// 	// even though you didnt actually kill any piece
+	// 	is_valid_take = true;
+	// 	// the swapping will be hanled by the relocation at the end of try_valid_move
+	// } else
 	if let Some(to_piece) = board.pieces.get(mov.to) {
+		// kill immediate piece
 		let id = to_piece.id();
 		let (new_board, new_win_state) = kill_piece(board, from_id, id, rules)?;
 		board = new_board;
 		win_state = win_state.or(new_win_state);
-		killed_something = true;
+		is_valid_take = true;
 	}
 
 	// kill pieces at linked positions
 	for link in board.get_active_links_at(mov.to).collect::<Vec<_>>() {
-		if board.pieces.by_id(link.id).is_none() {
+		let Some(linked_piece) = board.pieces.by_id(link.id) else {
 			continue;
-		}
+		};
 		// This uses from_piece, which describes what the piece looked like at the
 		// start of the move. However it might have changed during this process, due
 		// to the kill_piece calls. The piece might have dissapeared during that time
 		// as well though, which would stop all future en passant attempts, which i
 		// think is a weirder and more common side effect, which this avoids.
+		if !is_piece_takable(from_piece, linked_piece.piece(), rules) {
+			continue;
+		}
 		if link.is_en_passant && from_piece.kind != PieceKind::Pawn {
 			continue;
 		}
+
 		if let Some((new_board, new_win_state)) = kill_piece(board.clone(), from_id, link.id, rules)
 		{
 			board = new_board;
 			win_state = win_state.or(new_win_state);
-			killed_something = true;
+			is_valid_take = true;
 		}
 	}
-	killed_something.then_some((win_state, board))
+	is_valid_take.then_some((win_state, board))
 }
 
 fn is_piece_takable(attacker: Piece, victim: Piece, _rules: &RuleSet) -> bool {
@@ -314,7 +353,9 @@ fn is_piece_takable(attacker: Piece, victim: Piece, _rules: &RuleSet) -> bool {
 }
 
 // invariant: killing a piece at a pos X will guarantee that the space at X will be empty.
-// assumes that piece_id is an id of a piece that exists on this board.
+// assumes that victim_id is an id of a piece that exists on this board.
+// attacker_id may not exist
+#[must_use]
 fn kill_piece(
 	mut board: Board,
 	attacker_id: usize,
@@ -324,32 +365,46 @@ fn kill_piece(
 	let victim = board
 		.pieces
 		.by_id(victim_id)
-		.expect("piece_id should be the id of a piece on this board");
+		.expect("victim_id should be the id of a piece on this board");
 
 	if rules.has(Rule::ImmortalPawns) && victim.piece().kind == PieceKind::Pawn {
 		return None;
 	}
 
+	let mut attacker_should_die = false;
 	if let Some(attacker) = board.pieces.by_id(attacker_id) {
 		let [a, v] = [attacker.piece(), victim.piece()];
 		if rules.has(Rule::NoTakeSameValue) && a.get_value(rules) == v.get_value(rules) {
 			return None;
 		}
+		if rules.has(Rule::LethalTakeHigherValue) && a.get_value(rules) < v.get_value(rules) {
+			attacker_should_die = true;
+		}
 	}
 
-	let victim = board
-		.pieces
-		.by_id_mut(victim_id)
-		.expect("piece_id should be the id of a piece on this board");
-
 	let has_taken_king = victim.piece().get_value(rules) == PieceValue::Infinity;
-	let win_state = match (has_taken_king, victim.piece().color) {
+	let mut win_state = match (has_taken_king, victim.piece().color) {
 		(false, _) => WinState::new(false, false),
 		(true, PieceColor::White) => WinState::new(true, false),
 		(true, PieceColor::Black) => WinState::new(false, true),
 	};
 
-	victim.remove();
+	board
+		.pieces
+		.by_id_mut(victim_id)
+		.expect("victim_id should be the id of a piece on this board")
+		.remove();
+
+	if attacker_should_die && board.pieces.by_id(attacker_id).is_some() {
+		// using usize::MAX so that the attacker doesnt have an attacker
+		let result = kill_piece(board.clone(), usize::MAX, attacker_id, rules);
+		// the kill may fail (ex. if the piece is immortal), but this is fine.
+		// there are no spaces we need to be empty, so we can just continue if this happens.
+		if let Some((new_board, new_win_state)) = result {
+			board = new_board;
+			win_state = win_state.or(new_win_state);
+		}
+	}
 
 	Some((board, win_state))
 }
@@ -360,6 +415,9 @@ fn is_move_between_blocked(board: &Board, mov: Move, piece: Piece, rules: &RuleS
 		.into_iter()
 		.any(|pos| board.pieces.get(pos).is_some())
 }
+
+// TODO these is_possible_* functions are very messy, clean them up
+// and make them propely organized.
 
 // assumes that `piece` is at `mov.from`
 fn is_possible_move(piece: Piece, mov: Move, rules: &RuleSet) -> bool {
@@ -381,18 +439,25 @@ fn is_possible_move(piece: Piece, mov: Move, rules: &RuleSet) -> bool {
 				)
 		}
 		PieceKind::Knight => {
+			if rules.has(Rule::TeleportingKnight) {
+				return true;
+			}
 			(delta.x.abs() == 2 && delta.y.abs() == 1) || (delta.x.abs() == 1 && delta.y.abs() == 2)
 		}
 		PieceKind::Bishop => {
 			if rules.has(Rule::SwapRBMoves) {
 				(delta.x == 0) ^ (delta.y == 0)
 			} else {
-				delta.x.abs() == delta.y.abs() && delta != Vector2i::ZERO
+				(delta.x.abs() == delta.y.abs() && delta != Vector2i::ZERO)
+					|| (rules.has(Rule::BishopOneCardinal) && (delta.x.abs() == 1 && delta.y == 0)
+						|| (delta.x == 0 && delta.y.abs() == 1))
 			}
 		}
 		PieceKind::Rook => {
 			if rules.has(Rule::SwapRBMoves) {
-				delta.x.abs() == delta.y.abs() && delta != Vector2i::ZERO
+				(delta.x.abs() == delta.y.abs() && delta != Vector2i::ZERO)
+					|| (rules.has(Rule::BishopOneCardinal) && (delta.x.abs() == 1 && delta.y == 0)
+						|| (delta.x == 0 && delta.y.abs() == 1))
 			} else {
 				(delta.x == 0) ^ (delta.y == 0)
 			}
@@ -426,6 +491,12 @@ fn is_possible_take(piece: Piece, mov: Move, rules: &RuleSet) -> bool {
 			(rules.has(Rule::BackwardsPawns) || delta.y.signum() == forward)
 				&& (delta.y.abs() == 1 && delta.x.abs() == 1)
 		}
+		PieceKind::Knight => {
+			if rules.has(Rule::TeleportingKnight) {
+				return false;
+			}
+			is_possible_move(piece, mov, rules)
+		}
 		PieceKind::King => {
 			if rules.has(Rule::KingCantTake) {
 				return false;
@@ -451,6 +522,12 @@ fn is_possible_walk(piece: Piece, mov: Move, rules: &RuleSet) -> bool {
 			(rules.has(Rule::BackwardsPawns) || delta.y.signum() == forward)
 				&& delta.x == 0
 				&& (delta.y.abs() == 1 || (!piece.has_moved && delta.y.abs() == 2))
+		}
+		PieceKind::Knight => {
+			if rules.has(Rule::TeleportingKnight) {
+				return true;
+			}
+			is_possible_move(piece, mov, rules)
 		}
 		_ => is_possible_move(piece, mov, rules),
 	}

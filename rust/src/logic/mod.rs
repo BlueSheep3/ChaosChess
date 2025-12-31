@@ -43,6 +43,8 @@ pub struct GameState {
 	/// Setting this to `false` will disable all checks of legality of moves.
 	/// (Currently there are no checks for legality, so this doesn't do anything)
 	check_legality: bool,
+
+	max_reroll_counter: usize,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -99,7 +101,7 @@ pub enum ActionResponse {
 }
 
 impl GameState {
-	pub fn new(board: Board, rules: RuleSet, rng: ChaCha12Rng) -> Self {
+	pub fn new(board: Board, max_reroll_counter: usize, rules: RuleSet, rng: ChaCha12Rng) -> Self {
 		let actions = get_new_turn_actions(&rules);
 		Self {
 			board,
@@ -109,13 +111,18 @@ impl GameState {
 			turn_counter: 0,
 			has_added_reroll_this_turn: false,
 			check_legality: true,
+			max_reroll_counter,
 		}
 	}
 
-	pub fn new_standard(rules_count: usize, mut rng: ChaCha12Rng) -> Self {
+	pub fn new_standard(
+		max_reroll_counter: usize,
+		rules_count: usize,
+		mut rng: ChaCha12Rng,
+	) -> Self {
 		let board = Board::new_standard();
 		let rules = RuleSet::new(rules_count, &mut rng);
-		Self::new(board, rules, rng)
+		Self::new(board, max_reroll_counter, rules, rng)
 	}
 
 	pub fn board(&self) -> &Board {
@@ -145,9 +152,17 @@ impl GameState {
 
 	pub fn get_reroll_counter(&self, player: PlayerColor) -> usize {
 		match player {
-			PlayerColor::White => (self.turn_counter + 1) % 8 / 2,
-			PlayerColor::Black => ((self.turn_counter % 8 / 2) + 2) % 4,
+			PlayerColor::White => (self.turn_counter + 1) % (2 * self.max_reroll_counter) / 2,
+			PlayerColor::Black => {
+				((self.turn_counter % (2 * self.max_reroll_counter) / 2)
+					+ self.max_reroll_counter.div_ceil(2))
+					% self.max_reroll_counter
+			}
 		}
+	}
+
+	pub fn get_max_reroll_counter(&self) -> usize {
+		self.max_reroll_counter
 	}
 
 	// ############################ DOING ACTIONS ############################
@@ -222,7 +237,9 @@ impl GameState {
 
 	fn on_action_finished(&mut self) -> ActionResponse {
 		if self.actions.is_empty() {
-			if matches!(self.turn_counter % 8, 6 | 3)
+			let wrapped_turn_counter = self.turn_counter % (2 * self.max_reroll_counter);
+			if (wrapped_turn_counter == (2 * self.max_reroll_counter) - 2
+				|| wrapped_turn_counter == self.max_reroll_counter / 2 + 1)
 				&& !self.has_added_reroll_this_turn
 				&& self.rules.count() != 0
 			{

@@ -36,6 +36,7 @@ struct InGame {
 	// dummy empty gamestate
 	#[init(val = GameState::new(
 		Board::new_empty(),
+		5,
 		RuleSet::from_vec(Vec::new()),
 		ChaCha12Rng::seed_from_u64(0),
 	))]
@@ -48,7 +49,7 @@ struct InGame {
 impl IControl for InGame {
 	fn ready(&mut self) {
 		let seed = rand::rng().next_u64();
-		self.gamestate = GameState::new_standard(3, ChaCha12Rng::seed_from_u64(seed));
+		self.gamestate = GameState::new_standard(5, 3, ChaCha12Rng::seed_from_u64(seed));
 
 		let mut bind = self.visual_board.bind_mut();
 		bind.set_board_state(self.gamestate.board().clone());
@@ -62,10 +63,12 @@ impl IControl for InGame {
 			.redraw_rules(self.gamestate.rules().clone());
 		connect_signal!(self.rules_list, reroll_rule, self, Self::on_reroll_rule);
 
+		self.update_turn_panels();
 		self.update_which_action_can_be_done();
 
 		let rules = &self.gamestate.rules().vec;
-		godot_print!("standard {rules:?} 0x{seed:16x};");
+		let max_reroll = self.gamestate.get_max_reroll_counter();
+		godot_print!("standard {max_reroll} {rules:?} 0x{seed:016x};");
 	}
 
 	fn input(&mut self, event: Gd<InputEvent>) {
@@ -168,9 +171,16 @@ impl InGame {
 				self.visual_board.bind_mut().set_can_move(false);
 				self.rules_list.bind_mut().set_can_reroll(true);
 
+				// normally, the counter just gets reset back to 0 when reaching its maximum,
+				// but it looks nicer if it first stays on the maximum, until you reroll something
+				let max_counter = self.gamestate.get_max_reroll_counter().to_string();
 				match self.gamestate.get_end_of_turn_color() {
-					Some(logic::PlayerColor::White) => self.white_reroll_counter.set_text("4"),
-					Some(logic::PlayerColor::Black) => self.black_reroll_counter.set_text("4"),
+					Some(logic::PlayerColor::White) => {
+						self.white_reroll_counter.set_text(&max_counter);
+					}
+					Some(logic::PlayerColor::Black) => {
+						self.black_reroll_counter.set_text(&max_counter);
+					}
 					None => (),
 				}
 			}

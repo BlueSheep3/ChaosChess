@@ -20,4 +20,6 @@ config/icon="uid://c2e3j1003fpa1"
 
 window/size/viewport_width=960
 window/size/viewport_height=540
+window/energy_saving/keep_screen_on=false
 window/stretch/mode="canvas_items"
+window/stretch/aspect="expand"

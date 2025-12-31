@@ -128,4 +128,24 @@ rules! {
 		8, KingCastleWithAnything, "Kings Castle with anything",
 		"Kings can castle with any piece and even if they already moved.", "",
 	];
+	[
+		9, LethalTakeHigherValue, "Punching down",
+		"If you take a piece with higher value, your piece dies.", "",
+	];
+	[
+		10, NoMoveWithPieceInFront, "Intimidation",
+		"Pieces with another piece in front of them can't move.", "",
+	];
+	// [ // TODO
+	// 	11, TakingSwaps, "Taking Swaps Pieces",
+	// 	"Every direct take instead just swaps the 2 pieces involved.", "",
+	// ];
+	[
+		11, BishopOneCardinal, "Slighlty cardinal Bishops",
+		"Bishops can move one space cardinally.", "",
+	];
+	[
+		12, TeleportingKnight, "Teleporting Knight",
+		"Knights can teleport anywhere, but can't take.", "",
+	];
 }

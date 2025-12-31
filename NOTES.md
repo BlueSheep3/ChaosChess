@@ -4,12 +4,12 @@ These rules are mostly just a proof of concept and dont adhere
 to the precise definitions of the terminology.
 
 - [ ] when moving a bishop, that one swaps with a rook
-- [ ] pawns can move and take backwards
+- [x] pawns can move and take backwards
 - [ ] the board wraps around horizontally
 - [ ] queens can knight jump
 - [ ] pawns can do knight movement
 - [ ] when moving a rook, that one swaps with a bishop
-- [ ] taking a piece instead just swaps it with the taker
+- [/] taking a piece instead just swaps it with the taker
       (check still works and you can't move into check)
 - [ ] if you can take a piece, you have to
 - [ ] knight can't jump over pieces(2 first then 90° turn and 1)
@@ -20,11 +20,11 @@ to the precise definitions of the terminology.
 - [ ] pawns can always move 2 spaces forward even if it takes
       or even if it takes your own piece or off the board but dies
 - [ ] queens can't take pawns
-- [ ] bishops can move one space cardinally
+- [x] bishops can move one space cardinally
 - [ ] king can move 2 spaces knight moves as well
 - [ ] knights move in 2, 2 instead of 2, 1
 - [x] king can't take
-- [ ] knights can teleport anywhere but can't take
+- [x] knights can teleport anywhere but can't take
 - [ ] rooks can do the taking moves of pawns
 - [ ] pawns can not take nor move to en passante
 - [ ] lonely pieces can't move(lonely: 3x3 square only has this piece)
@@ -41,10 +41,11 @@ to the precise definitions of the terminology.
 - [ ] taking rerolls a rule of the takers choice
 - [ ] taking rerolls a rule of the victims choice
 - [ ] taking a piece of lower value means your piece dies
+- [x] taking a piece of higher value means your piece dies
 - [ ] you can take your own pieces
 - [ ] all pieces can move and take to the center 4 squares
 - [ ] queen is like a king having to move out of check
-- [ ] any piece without another piece in front of it can't move
+- [x] any piece without another piece in front of it can't move
 - [ ] any piece without another piece behind it can't move
 - [ ] any move made repeats 2 times or until no longer valid
 - [ ] pawns take the opponents pieces to the left and right of them after walking
@@ -93,7 +94,7 @@ to the precise definitions of the terminology.
       (sacrifice: move it to a place where it can be attacked by an enemy but an
       opponent piece there can not be taken by you)
 - [ ] pawns in line of sight of a rook can do knight moves
-- [ ] rooks and bishops leave en-passant trails
+- [x] rooks and bishops leave en-passant trails
 - [ ] all rules are inactive
 - [ ] when a piece is taken then the piece at the position mirrored at the x axis is taken too
 - [ ] bishops, rooks and knights cycle their moves and queens and kings swap their moves

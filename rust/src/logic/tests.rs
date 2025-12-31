@@ -16,11 +16,11 @@ use std::str::FromStr as _;
 // #####################
 
 macro_rules! action_sequence {
-	[$start_fen:tt [$($rule:ident),* $(,)?] $seed:literal $((legality $check_legal:literal))?; $(
+	[$start_fen:tt $max_reroll:literal [$($rule:ident),* $(,)?] $seed:literal $((legality $check_legal:literal))?; $(
 		$player_color:ident [$($action:tt)*] $expected_response:tt;
 		$(-> $fen_check:literal;)?
 	)*] => {{
-		let mut gamestate = new_gamestate!($start_fen [$($rule,)*] $seed);
+		let mut gamestate = new_gamestate!($start_fen $max_reroll [$($rule,)*] $seed);
 		$( gamestate.check_legality = $check_legal; )?
 		$(
 			loop {
@@ -68,16 +68,18 @@ macro_rules! action {
 }
 
 macro_rules! new_gamestate {
-	(standard [$($rule:ident,)*] $seed:literal) => {
+	(standard $max_reroll:literal [$($rule:ident,)*] $seed:literal) => {
 		GameState::new(
 			Board::new_standard(),
+			$max_reroll,
 			RuleSet::from_vec(vec![$(Rule::$rule,)*]),
 			ChaCha12Rng::seed_from_u64($seed),
 		)
 	};
-	($fen:literal [$($rule:ident,)*] $seed:literal) => {
+	($fen:literal $max_reroll:literal [$($rule:ident,)*] $seed:literal) => {
 		GameState::new(
 			Board::from_pieces(Pieces::from_fen($fen).unwrap()),
+			$max_reroll,
 			RuleSet::from_vec(vec![$(Rule::$rule,)*]),
 			ChaCha12Rng::seed_from_u64($seed),
 		)
@@ -132,7 +134,7 @@ fn pieces_parse_fen() {
 #[allow(unreachable_code)]
 fn basic_pawn_moves() {
 	action_sequence![
-		standard [] 0;
+		standard 4 [] 0;
 		w [move "d2d4"] new;
 		b [move "c7c5"] new;
 		w [move "d4c5"] new;
@@ -145,7 +147,7 @@ fn basic_pawn_moves() {
 #[test]
 fn standard_to_en_passant_and_castle() {
 	action_sequence![
-		standard [] 0;
+		standard 4 [] 0;
 		w [move "c2c4"] new; // start pawns advanture
 		b [move "g7g6"] new; // move pawn out of way of bishop
 		w [move "c4c5"] new; // continue pawns adventure
@@ -164,12 +166,12 @@ fn standard_to_en_passant_and_castle() {
 #[allow(unreachable_code)]
 fn immortal_en_passant() {
 	action_sequence![
-		"8/8/8/2p5/8/1P6/8/8" [] 0;
+		"8/8/8/2p5/8/1P6/8/8" 4 [] 0;
 		w [move "b3b5"] new;
 		b [move "c5b4"] new;
 	];
 	action_sequence![
-		"8/8/8/2p5/8/1P6/8/8" [ImmortalPawns] 0;
+		"8/8/8/2p5/8/1P6/8/8" 4 [ImmortalPawns] 0;
 		w [move "b3b5"] new;
 		b [illegal move "c5b4"] new;
 	];
@@ -178,7 +180,7 @@ fn immortal_en_passant() {
 #[test]
 fn long_castle() {
 	action_sequence![
-		"8/8/8/K6R/8/8/8/8" [] 0;
+		"8/8/8/K6R/8/8/8/8" 4 [] 0;
 		w [move "a5c5"] new;
 		-> "8/8/8/1!R!K5/8/8/8/8";
 	];
@@ -187,7 +189,7 @@ fn long_castle() {
 #[test]
 fn short_castle() {
 	action_sequence![
-		"8/8/8/K1R5/8/8/8/8" [] 0;
+		"8/8/8/K1R5/8/8/8/8" 4 [] 0;
 		w [move "a5c5"] new;
 		-> "8/8/8/1!R!K5/8/8/8/8";
 	];
@@ -196,7 +198,7 @@ fn short_castle() {
 #[test]
 fn very_short_castle() {
 	action_sequence![
-		"8/8/8/KR6/8/8/8/8" [] 0;
+		"8/8/8/KR6/8/8/8/8" 4 [] 0;
 		w [move "a5c5"] new;
 		-> "8/8/8/1!R!K5/8/8/8/8";
 	];
@@ -205,13 +207,13 @@ fn very_short_castle() {
 #[test]
 fn cant_take_castle() {
 	action_sequence![
-		"8/8/8/8/8/8/5!k2/R3K3" [] 0 (legality false);
+		"8/8/8/8/8/8/5!k2/R3K3" 4 [] 0 (legality false);
 		w [move "e1c1"] new;
 		b [move "f2e1"] new;
 		-> "8/8/8/8/8/8/8/3!R!k3";
 	];
 	action_sequence![
-		"8/8/8/8/8/8/5!k2/R3K3" [NoTakeSameValue] 0 (legality false);
+		"8/8/8/8/8/8/5!k2/R3K3" 4 [NoTakeSameValue] 0 (legality false);
 		w [move "e1c1"] new;
 		b [move "f2e1"] new;
 		-> "8/8/8/8/8/8/8/2!K!R!k3";
@@ -226,7 +228,7 @@ fn cant_take_castle() {
 #[allow(unreachable_code)]
 fn long_game0() {
 	action_sequence![
-		standard [SwapRBMoves, NoTakeSameValue, KingCantTake] 0;
+		standard 4 [SwapRBMoves, NoTakeSameValue, KingCantTake] 0;
 		w [move "e2e4"] new;
 		b [move "e7e5"] new;
 		w [move "g1f3"] new;
@@ -279,7 +281,7 @@ fn long_game0() {
 #[allow(unreachable_code)]
 fn random_game0() {
 	action_sequence![
-		standard [EnPassantableStraights, BackwardsPawns, KingCastleWithAnything] 0;
+		standard 4 [EnPassantableStraights, BackwardsPawns, KingCastleWithAnything] 0;
 		w [move "e2e4"] new;
 		b [move "f7f6"] new;
 		-> "rnbqkbnr/ppppp1pp/5!p2/8/4!P3/8/PPPP1PPP/RNBQKBNR";
@@ -295,5 +297,91 @@ fn random_game0() {
 		w [force rule 1 NoMoveBack] new;
 		b [move "h8d4"] new;
 		-> "rnbqkbn1/ppppp!p1p/6!p1/8/3!r!P3/5!N2/PPPP1PPP/RNBQK2R";
+	];
+}
+
+#[test]
+#[allow(unreachable_code)]
+fn long_game1() {
+	action_sequence![
+		standard 5 [LethalTakeHigherValue, NoTakeSameValue, NoMoveWithPieceInFront] 0x57e8430b76022a01;
+		w [move "e2e4"] new;
+		b [move "e7e5"] new;
+		w [move "d2d4"] new;
+		b [move "d7d5"] same;
+		b [force rule 2 EarlyPromote] new;
+		w [illegal move "d4d4"] new;
+		w [illegal move "d4e5"] new;
+		w [illegal move "e4d5"] new;
+		w [move "b1c3"] new;
+		b [move "g8f6"] new;
+		w [move "f2f3"] new;
+		b [move "c7c6"] new;
+		w [move "g2g4"] same;
+		w [force rule 1 KingCantTake] new;
+		b [move "e5d4"] new;
+		w [move "d1d4"] new;
+		b [move "g7g5"] new;
+		w [move "c1g5"] new;
+		b [move "c6c5"] same;
+		b [force rule 1 NoTakeSameValue] new;
+		w [move "d4f6"] new;
+		b [illegal move "d8f6"] new;
+		b [move "h8g8"] new;
+		w [illegal move "f6f6"] new;
+		w [move "f6e5"] new;
+		b [move "c8e6"] new;
+		w [move "g5d8"] same;
+		w [force rule 1 EnPassantableStraights] new;
+		b [move "b8c6"] new;
+		w [move "f1b5"] new;
+		b [move "d5c4"] new;
+		w [move "e5c7"] new;
+		b [move "a8d8"] same;
+		b [force rule 0 NoMoveBack] new;
+		w [illegal move "c7f4"] new;
+		w [move "a1d1"] new;
+		b [move "f8d6"] new;
+		w [move "c3b5"] new;
+		b [move "d8d7"] new;
+		w [illegal move "f7f7"] new;
+		w [move "b5d6"] same;
+		w [force rule 2 SwapRBMoves] new;
+		b [move "e6d6"] new;
+		w [illegal move "d1d6"] new;
+		w [move "c7b8"] new;
+		b [illegal move "c6b8"] new;
+		b [illegal move "d6b8"] new;
+		b [illegal move "d6h2"] new;
+		b [illegal move "d7d8"] new;
+		b [move "e8e7"] new;
+		w [move "b8g8"] new;
+		b [move "d6d1"] same;
+		b [force rule 1 KingCastleWithAnything] new;
+		w [move "e1d1"] new;
+		b [move "f7f6"] new;
+		w [move "g1e2"] new;
+		b [move "d7e6"] new;
+		w [illegal move "d1b1"] new;
+		w [move "d1f1"] same;
+		w [force rule 2 EarlyPromote] new;
+		b [move "b7b5"] new;
+		w [move "e2c3"] new;
+		b [move "a7a6"] new;
+		w [illegal move "f1h1"] new;
+		w [move "e1d1"] new;
+		b [move "c6e5"] same;
+		b [force rule 2 NoTakeSameValue] new;
+		w [move "f1e2"] new;
+		b [move "f6f5"] new;
+		w [move "c3d5"] new;
+		b [move "e7d6"] new;
+		w [move "g8d8"] same;
+		w [force rule 0 BishopOneCardinal] new;
+		b [move "d6c6"] new;
+		w [move "d8c7"] new;
+		b [move "c6e6"] new;
+		w [move "c7c6"] new;
+		-> "8/7p/!p1!Q!r4/1!p!p!N!n!p2/4!P1!P1/5!P2/PPP1!K2P/3!R4";
 	];
 }
