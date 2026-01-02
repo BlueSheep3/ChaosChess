@@ -43,34 +43,55 @@ impl INode2D for Board {
 		match_class! { event,
 			button @ InputEventMouseButton => {
 				if button.is_pressed() {
-					let local_pos = self.base().to_local(button.get_position());
-					let Some(pos) = local_pos_to_logic_pos(local_pos) else { return };
-					let Some(piece) = self.pieces.get_mut(&pos) else { return };
-					self.piece_parent.remove_child(&*piece);
-					self.floating_piece_parent.add_child(&*piece);
-					piece.set_position(local_pos);
-					self.floating_piece = Some((pos, piece.clone()));
-				} else if button.is_released() && let Some((from, _)) = self.floating_piece.take() {
-					let local_pos = self.base().to_local(button.get_position());
-					let Some(pos) = local_pos_to_logic_pos(local_pos) else {
-						self.redraw();
-						return;
-					};
-					let mov = logic::Move::new(from, pos);
-					self.signals().do_move().emit(mov);
+					self.input_press_mouse_button(button.get_position());
+				} else if button.is_released() {
+					self.input_release_mouse_button(button.get_position());
 				}
 			},
 			motion @ InputEventMouseMotion => {
-				if let Some((_, mut floating)) = self.floating_piece.clone() {
-					let pos = self.base().to_local(motion.get_position());
-					floating.set_position(pos);
-				}
+				self.input_move_mouse(motion.get_position());
 			},
 		}
 	}
 }
 
 impl Board {
+	fn input_press_mouse_button(&mut self, mouse_pos: Vector2) {
+		let local_pos = self.base().to_local(mouse_pos);
+		let Some(pos) = local_pos_to_logic_pos(local_pos) else {
+			return;
+		};
+		let Some(piece) = self.pieces.get_mut(&pos) else {
+			return;
+		};
+		self.piece_parent.remove_child(&*piece);
+		self.floating_piece_parent.add_child(&*piece);
+		piece.set_position(local_pos);
+		self.floating_piece = Some((pos, piece.clone()));
+	}
+
+	fn input_release_mouse_button(&mut self, mouse_pos: Vector2) {
+		let Some((from, _)) = self.floating_piece.take() else {
+			return;
+		};
+		let local_pos = self.base().to_local(mouse_pos);
+		if let Some(pos) = local_pos_to_logic_pos(local_pos)
+			&& from != pos
+		{
+			let mov = logic::Move::new(from, pos);
+			self.signals().do_move().emit(mov);
+			return;
+		}
+		self.redraw();
+	}
+
+	fn input_move_mouse(&mut self, mouse_pos: Vector2) {
+		if let Some((_, mut floating)) = self.floating_piece.clone() {
+			let pos = self.base().to_local(mouse_pos);
+			floating.set_position(pos);
+		}
+	}
+
 	pub fn set_can_move(&mut self, can_move: bool) {
 		self.can_move = can_move;
 	}

@@ -220,6 +220,15 @@ fn cant_take_castle() {
 	];
 }
 
+#[test]
+fn knight_straight_jumping_teleport() {
+	action_sequence![
+		"7k/4n3/5R2/8/8/2N2P4/6K1/8" 5 [TeleportingKnight] 0;
+		w [move "c3g3"] new; // knight through pawn to the right
+		b [move "e7g5"] new; // knight diagonally through rook
+	];
+}
+
 // ##############
 // # LONG TESTS #
 // ##############
@@ -383,5 +392,127 @@ fn long_game1() {
 		b [move "c6e6"] new;
 		w [move "c7c6"] new;
 		-> "8/7p/!p1!Q!r4/1!p!p!N!n!p2/4!P1!P1/5!P2/PPP1!K2P/3!R4";
+	];
+}
+
+#[test]
+#[allow(unreachable_code)]
+fn long_game2() {
+	action_sequence![
+		standard 5 [BishopOneCardinal, KingCantTake, LethalTakeHigherValue] 0x95bcf3fbb50ccdaa;
+		w [move "e2e4"] new;
+		b [move "b7b6"] new;
+		w [move "f1c4"] new;
+		b [move "c8b7"] same;
+		b [force rule 1 TeleportingKnight] new;
+		w [move "d1g4"] new;
+		b [illegal move "b8g4"] new;
+		b [move "e7e6"] new;
+		w [move "d2d3"] new;
+		b [move "b8f6"] new;
+		w [move "b2b3"] same;
+		w [force rule 2 EarlyPromote] new;
+		b [move "h7h5"] new;
+		w [move "g4f4"] new;
+		b [illegal move "f6e4"] new;
+		b [move "g7g5"] new;
+		w [move "f4e3"] new;
+		b [move "f6g4"] same;
+		b [force rule 1 NoTakeSameValue] new;
+		w [move "e3g5"] new;
+		b [move "f8c5"] new;
+		w [illegal move "c4c5"] new;
+		w [move "h2h3"] new;
+		b [illegal move "c5f3"] new;
+		b [illegal move "g4f3"] new;
+		b [move "g4f2"] new;
+		w [move "h1h2"] same;
+		w [force rule 2 KingCantTake] new;
+		b [move "d8f6"] new;
+		w [move "c2c3"] new;
+		b [move "f2e4"] new;
+		w [move "d3e4"] new;
+		b [illegal move "g5f4"] new;
+		b [move "f6f2"] same;
+		b [force rule 0 EnPassantableStraights] new;
+		w [illegal move "g2f3"] new;
+		w [illegal move "e1f2"] new;
+		w [move "e1d1"] new;
+		b [move "f2g1"] new;
+		-> "r3k1nr/p!bpp1p2/1!p2!p3/2!b3!Q!p/2!B1!P3/1!P!P4!P/P5P!R/RNB!K2!q1";
+		w [move "d1c2"] new;
+		b [move "g1c1"] new;
+		w [illegal move "g5c1"] new;
+		w [illegal move "c2c1"] new;
+		w [move "c2d3"] same;
+		w [force rule 2 BackwardsPawns] new;
+		b [move "c1d1"] new;
+		w [move "b1d2"] new;
+		b [move "b7e4"] new;
+		w [move "d3e4"] new;
+		b [move "d1a1"] same;
+		b [force rule 2 BishopOneCardinal] new;
+		w [move "g2g4"] new;
+		b [move "a1g1"] new;
+		w [move "d2f3"] new;
+		b [move "g1e3"] new;
+		w [move "e4e3"] same;
+		w [force rule 0 SwapRBMoves] new;
+		b [move "c5g5"] new;
+		w [move "h2c7"] new;
+		b [illegal move "h5g4"] new;
+		b [move "d7d5"] new;
+		w [move "c4a4"] new;
+		b [move "h8c3"] same;
+		b [force rule 2 BackwardsPawns] new;
+		w [move "c7d6"] new;
+		b [move "a8c6"] new;
+		w [move "a4a7"] new;
+		b [move "b6a7"] new;
+		w [move "e3d3"] same;
+		w [force rule 1 KingCantTake] new;
+		b [move "c6b5"] new;
+		w [move "d3e3"] new;
+		-> "4k1n1/!p4p2/3!R!p3/1!r1!p2!b!p/6!P1/1!P!r1!K!N1!P/P7/8";
+		b [move "g5g4"] new;
+		w [move "h3g4"] new;
+		b [move "h5g4"] same;
+		b [force rule 0 TeleportingKnight] new;
+		w [illegal move "f3d3"] new; // this should be legal
+		w [move "e3f2"] new;
+		b [move "c3f3"] new;
+		w [move "f2e2"] new;
+		b [move "g4g3"] new;
+		w [move "d6d8"] same;
+		w [force rule 2 EnPassantableStraights] new;
+		b [move "e8e7"] new;
+		w [move "d8g8"] new;
+		b [move "f3f2"] new;
+		w [move "e2d3"] new;
+		b [move "g3g2"] same;
+		b [force rule 0 SwapRBMoves] new;
+		w [move "d3c3"] new;
+		b [move "g2g1"] same;
+		b [promote Queen] new;
+		w [move "c3b4"] new;
+		b [move "g1g8"] new;
+		w [move "a2a4"] same;
+		w [force rule 1 LethalTakeHigherValue] new;
+		b [move "f2e1"] new;
+		w [move "b4b5"] new;
+		b [move "g8e8"] new;
+		w [move "b5c5"] new;
+		b [move "f7f5"] same;
+		b [force rule 0 KingCantTake] new;
+		w [move "a4a5"] new;
+		b [move "e1e4"] new;
+		w [move "a5a6"] new;
+		b [move "e8c6"] new;
+		w [illegal move "c5c6"] new;
+		w [move "c5d4"] same;
+		w [force rule 0 EarlyPromote] new;
+		b [move "e4d4"] same;
+		b [promote Queen] new;
+		-> "8/!p3!k3/!Q1!q1!p3/3!p1!p2/8/1!P6/8/8";
 	];
 }
