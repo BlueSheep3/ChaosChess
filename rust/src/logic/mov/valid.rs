@@ -1,7 +1,10 @@
-use super::{forward, possible};
+use super::{
+	forward,
+	possible::{self, MoveProp, TakingType},
+};
 use crate::logic::{
 	PlayerColor, Rule, WinState,
-	board::Board,
+	board::{Board, PieceInst},
 	mov::Move,
 	piece::{Piece, PieceColor, PieceKind, PieceValue},
 	pos::Pos,
@@ -10,7 +13,7 @@ use crate::logic::{
 use godot::{global::godot_warn, prelude::Vector2i};
 
 pub fn try_valid_move(
-	mut board: Board,
+	board: Board,
 	mov: Move,
 	this_player: PlayerColor,
 	rules: &RuleSet,
@@ -24,18 +27,51 @@ pub fn try_valid_move(
 		return None;
 	}
 
-	let from_inst = board.pieces.get(mov.from)?;
-	let from_piece = from_inst.piece();
-	let from_id = from_inst.id();
+	let from_piece = board.pieces.get(mov.from)?.piece();
 
 	match (this_player, from_piece.color) {
 		(PlayerColor::White, PieceColor::White) | (PlayerColor::Black, PieceColor::Black) => (),
 		_ => return None,
 	}
 
-	if !possible::is_move(from_piece, mov, rules) {
-		return None;
+	let props = possible::get_move_properties(from_piece, mov, rules);
+	// when props is empty, this move is not possible.
+	// the code below must return None when props is empty.
+
+	// #################
+	// # PERFORM MOVES #
+	// #################
+
+	for prop in props {
+		let x = match prop {
+			MoveProp::Castle => try_valid_castle_move(board.clone(), mov, rules),
+			MoveProp::Regular {
+				taking_type,
+				is_jumping,
+			} => try_valid_regular_move(board.clone(), mov, taking_type, is_jumping, rules),
+		};
+		// found a valid move -> use that one and finish this action
+		if x.is_some() {
+			return x;
+		}
 	}
+
+	None
+}
+
+/// # Assumptions
+///
+/// - there is a piece at `mov.from`
+pub fn try_valid_regular_move(
+	mut board: Board,
+	mov: Move,
+	taking_type: TakingType,
+	is_jumping: bool,
+	rules: &RuleSet,
+) -> Option<(WinState, Board)> {
+	let from_inst = board.pieces.get(mov.from).unwrap();
+	let from_piece = from_inst.piece();
+	let from_id = from_inst.id();
 
 	// ###################
 	// # VALIDITY CHECKS #
@@ -50,15 +86,7 @@ pub fn try_valid_move(
 		}
 	}
 
-	// check if a castle is valid
-	let castle_rook_id = if possible::is_castle_move(from_piece, mov.delta(), rules) {
-		Some(get_castle_rook(&board, mov, from_piece.color, rules)?)
-	} else {
-		None
-	};
-
-	// castles cannot be in between blocked
-	if castle_rook_id.is_none() && is_move_between_blocked(&board, mov, from_piece, rules) {
+	if !is_jumping && is_move_between_blocked(&board, mov, from_piece, rules) {
 		return None;
 	}
 
@@ -67,95 +95,54 @@ pub fn try_valid_move(
 	// #####################################
 
 	let win_state;
-	// let this_move_is_a_take;
-	if possible::is_take(from_piece, mov, rules)
-		&& move_can_be_take(&board, mov, from_piece, rules)
-		&& let Some((w, b)) =
-			try_perform_kills_of_take(board.clone(), mov, from_id, from_piece, rules)
-	{
-		win_state = w;
-		board = b;
-		// this_move_is_a_take = true;
-	} else if possible::is_walk(from_piece, mov, rules)
-		&& board
-			.pieces
-			.get(mov.to)
-			.is_none_or(|p| Some(p.id()) == castle_rook_id)
-	{
-		win_state = WinState::new(false, false);
-		// this_move_is_a_take = false;
-	} else {
-		return None;
-	};
+	match taking_type {
+		TakingType::Take { can_en_passant } => {
+			if move_can_be_take(&board, mov, from_piece, can_en_passant, rules)
+				&& let Some((w, b)) = try_perform_kills_of_take(
+					board.clone(),
+					mov,
+					from_id,
+					from_piece,
+					can_en_passant,
+					rules,
+				) {
+				win_state = w;
+				board = b;
+			} else {
+				return None;
+			}
+		}
+		TakingType::Walk => {
+			if board.pieces.get(mov.to).is_none() {
+				win_state = WinState::new(false, false);
+			} else {
+				return None;
+			}
+		}
+	}
 
 	// ####################################
 	// # RELOCATING (AND LINKING) PROCESS #
 	// ####################################
 
 	// the kill_piece above might have killed this piece as well
-	if board.pieces.get(mov.from).is_some() {
-		// let do_relocate =
-
-		// the NOTES specify that, during a castle, the rook should move first
-		// and then the king. As a consequence, this means that the rook may trigger
-		// a kill or other side effects and only after all of that is finished should
-		// the king move. The implementation below is only correct because these events
-		// CURRENTLY dont have any side effects.
-
-		// do the castle movement
-		// even when this is a castle move, the rook might have been
-		// killed earlier during this move. in that case, just only move the king.
-		if let Some(rook_id) = castle_rook_id
-			&& let Some(mut rook) = board.pieces.by_id_mut(rook_id)
-		{
-			let dir = mov.delta().sign();
-			let rook_pos = mov.to.strict_add([-dir.x, -dir.y]);
-			// this may fail if the rook tries to move to the same
-			// position where it already was, in that case we just do nothing
-			_ = rook.relocate(rook_pos);
-			rook.piece_mut().has_moved = true;
-
-			let mut piece = board.pieces.get_mut(mov.from).unwrap();
-			assert!(
-				piece.relocate(mov.to),
-				"mov.to should be empty during a castle"
-			);
-			piece.piece_mut().has_moved = true;
-		} else {
-			// this performs regular relocation
-			// this is also used during a castle if the rook no longer exists
-			let mut piece = board.pieces.get_mut(mov.from).unwrap();
-			assert!(
-				piece.relocate(mov.to),
-				"kill should guarantee that mov.to is empty"
-			);
-			piece.piece_mut().has_moved = true;
-		}
+	if let Some(mut from_inst) = board.pieces.get_mut(mov.from) {
+		// this performs regular relocation
+		assert!(
+			from_inst.relocate(mov.to),
+			"kill should guarantee that mov.to is empty"
+		);
+		from_inst.piece_mut().has_moved = true;
 
 		// using mov.to to access the piece is a bit weird,
 		// maybe you should get its id before relocating it and that use that here
-		let from_inst = board.pieces.get(mov.to).unwrap();
-		let piece = from_inst.piece();
+		let piece = *from_inst.piece();
 		let id = from_inst.id();
 		let delta = mov.delta();
 
-		// place en passant links on pawn double move
-		if possible::is_pawn_double_move(piece, delta, rules) {
-			let en_passant_pos = mov.to.strict_add([0, -forward(piece.color)]);
-			board.push_future_link(en_passant_pos, id, true);
-		}
-
-		// place linked positions when castling
-		if castle_rook_id.is_some() {
-			let dir = delta.sign();
-			let mut pos = mov.from;
-			while pos != mov.to {
-				board.push_future_link(pos, id, false);
-				pos = pos.strict_add([dir.x, dir.y]);
-			}
-		}
-
-		if rules.has(Rule::EnPassantableStraights)
+		// place en passant link on pawn double move or straights if the rule is enabled
+		if (possible::is_pawn_double_move(piece, delta, rules)
+			|| rules.has(Rule::EnPassantableStraights))
 			&& let Some(dir) = super::get_straight_dir(delta)
 		{
 			let mut pos = mov.from;
@@ -164,7 +151,7 @@ pub fn try_valid_move(
 				if pos == mov.to {
 					break;
 				}
-				board.push_future_link(pos, id, false);
+				board.push_future_link(pos, id, true);
 			}
 		}
 	}
@@ -172,11 +159,73 @@ pub fn try_valid_move(
 	Some((win_state, board))
 }
 
-fn move_can_be_take(board: &Board, mov: Move, from_piece: Piece, rules: &RuleSet) -> bool {
+pub fn try_valid_castle_move(
+	mut board: Board,
+	mov: Move,
+	rules: &RuleSet,
+) -> Option<(WinState, Board)> {
+	debug_assert!(super::get_straight_dir(mov.delta()).is_some());
+
+	let from_inst = board.pieces.get(mov.from).unwrap();
+	let from_piece = from_inst.piece();
+	let from_id = from_inst.id();
+	let dir = mov.delta().sign();
+
+	let mut win_state = WinState::new(false, false);
+
+	// #############
+	// # ROOK MOVE #
+	// #############
+
+	let rook = get_castle_rook(&board, mov, from_piece.color, rules)?;
+	let rook_from_pos = rook.pos();
+	let rook_to_pos = mov.to.strict_add([-dir.x, -dir.y]);
+
+	if rook_from_pos != rook_to_pos {
+		let rook_mov = Move::new(rook_from_pos, rook_to_pos);
+		let (w, b) = try_valid_regular_move(board, rook_mov, TakingType::Walk, true, rules)?;
+		board = b;
+		win_state = win_state.or(w);
+	}
+
+	// #########################
+	// # KING MOVE AND LINKING #
+	// #########################
+
+	// ensure that the king is still here
+	if board
+		.pieces
+		.by_id(from_id)
+		.is_none_or(|king| king.pos() != mov.from)
+	{
+		return None;
+	}
+
+	// move the king
+	let (w, b) = try_valid_regular_move(board, mov, TakingType::Walk, true, rules)?;
+	board = b;
+	win_state = win_state.or(w);
+
+	// place links
+	let mut pos = mov.from;
+	while pos != mov.to {
+		board.push_future_link(pos, from_id, false);
+		pos = pos.strict_add([dir.x, dir.y]);
+	}
+
+	Some((win_state, board))
+}
+
+fn move_can_be_take(
+	board: &Board,
+	mov: Move,
+	from_piece: Piece,
+	can_en_passant: bool,
+	rules: &RuleSet,
+) -> bool {
 	match board.pieces.get(mov.to) {
 		None => board.get_active_existing_links_at(mov.to).any(|(p, ep)| {
-			(!ep || from_piece.kind == PieceKind::Pawn)
-				&& is_piece_takable(from_piece, p.piece(), rules)
+			(!ep || can_en_passant) && is_piece_takable(from_piece, p.piece(), rules)
 		}),
 		Some(p) => is_piece_takable(from_piece, p.piece(), rules),
 	}
@@ -187,6 +236,7 @@ fn try_perform_kills_of_take(
 	mov: Move,
 	from_id: usize,
 	from_piece: Piece,
+	can_en_passant: bool,
 	rules: &RuleSet,
 ) -> Option<(WinState, Board)> {
 	let mut win_state = WinState::new(false, false);
@@ -236,7 +286,7 @@ fn try_perform_kills_of_take(
 		if !is_piece_takable(from_piece, linked_piece.piece(), rules) {
 			continue;
 		}
-		if link.is_en_passant && from_piece.kind != PieceKind::Pawn {
+		if link.is_en_passant && !can_en_passant {
 			continue;
 		}
 
@@ -254,9 +304,16 @@ fn is_piece_takable(attacker: Piece, victim: Piece, _rules: &RuleSet) -> bool {
 	attacker.color != victim.color
 }
 
-// invariant: killing a piece at a pos X will guarantee that the space at X will be empty.
-// assumes that victim_id is an id of a piece that exists on this board.
-// attacker_id may not exist
+/// # Assumptions
+///
+/// - a piece with id `victim_id` exists
+///
+/// (note that a piece with id `attacker_id` may not exist)
+///
+/// # Invariants
+///
+/// if the piece with id `victim_id` has the [`Pos`] `X`, and this function was successfull,
+/// then the space at `X` will be empty in the returned [`Board`].
 #[must_use]
 fn kill_piece(
 	mut board: Board,
@@ -311,20 +368,21 @@ fn kill_piece(
 	Some((board, win_state))
 }
 
-// assumes the move is possible
+/// # Assumptions
+///
+/// - `piece` is at `mov.from`
 fn is_move_between_blocked(board: &Board, mov: Move, piece: Piece, rules: &RuleSet) -> bool {
 	get_maybe_between_blocked_positions(piece, mov, rules)
 		.into_iter()
 		.any(|pos| board.pieces.get(pos).is_some())
 }
 
-// assumes that mov is possible
+/// # Assumptions
+///
+/// - `piece` is at `mov.from`
 fn get_maybe_between_blocked_positions(_piece: Piece, mov: Move, _rules: &RuleSet) -> Vec<Pos> {
-	// piece will be used in the future, together with rules
-	// for some special rules around when a piece may be blocked
-
 	let Some(dir) = super::get_straight_dir(mov.delta()) else {
-		return Vec::new();
+		todo!("between blocked positions not specified for the move: {mov}");
 	};
 
 	let mut pos = mov.from;
@@ -339,13 +397,17 @@ fn get_maybe_between_blocked_positions(_piece: Piece, mov: Move, _rules: &RuleSe
 	positions
 }
 
-// assumes that mov is a straight move starting at a king
-fn get_castle_rook(
-	board: &Board,
+/// # Assumptions
+///
+/// - `mov` is straight
+/// - the piece at `mov.from` has the color `king_color`
+/// - `mov.from != mov.to`
+fn get_castle_rook<'a>(
+	board: &'a Board,
 	mov: Move,
 	king_color: PieceColor,
 	rules: &RuleSet,
-) -> Option<usize> {
+) -> Option<PieceInst<'a>> {
 	// this would cause an infinite loop, which would be annoying to debug
 	debug_assert!(mov.delta() != Vector2i::ZERO);
 
@@ -354,7 +416,7 @@ fn get_castle_rook(
 	loop {
 		pos = pos.add([dir.x, dir.y])?;
 		if let Some(piece) = board.pieces.get(pos) {
-			return can_castle_with_piece(king_color, piece.piece(), rules).then_some(piece.id());
+			return can_castle_with_piece(king_color, piece.piece(), rules).then_some(piece);
 		}
 	}
 }

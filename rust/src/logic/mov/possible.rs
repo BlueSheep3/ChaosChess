@@ -7,130 +7,163 @@ use crate::logic::{
 };
 use godot::prelude::Vector2i;
 
-// TODO these is_possible_* functions are very messy, clean them up
-// and make them propely organized.
+#[derive(Debug, Clone, Copy)]
+pub enum MoveProp {
+	Castle,
+	Regular {
+		// the current description of en passants simply says that any
+		// pawn take can en passant, but an alternative way to do this
+		// is to say that some moves have a special property that allows
+		// them to en passant.
+		taking_type: TakingType,
+		is_jumping: bool,
+	},
+}
 
-// assumes that `piece` is at `mov.from`
-pub fn is_move(piece: Piece, mov: Move, rules: &RuleSet) -> bool {
+#[derive(Debug, Clone, Copy)]
+pub enum TakingType {
+	Take { can_en_passant: bool },
+	Walk,
+}
+
+impl MoveProp {
+	fn walk(is_jumping: bool) -> Self {
+		Self::Regular {
+			taking_type: TakingType::Walk,
+			is_jumping,
+		}
+	}
+
+	fn take(is_jumping: bool) -> Self {
+		Self::Regular {
+			taking_type: TakingType::Take {
+				can_en_passant: false,
+			},
+			is_jumping,
+		}
+	}
+
+	fn en_passant(is_jumping: bool) -> Self {
+		Self::Regular {
+			taking_type: TakingType::Take {
+				can_en_passant: true,
+			},
+			is_jumping,
+		}
+	}
+
+	fn take_and_walk(is_jumping: bool) -> Vec<Self> {
+		vec![Self::take(is_jumping), Self::walk(is_jumping)]
+	}
+}
+
+/// Gets the properties that the move `mov` has,
+/// or returns an empty [`Vec`] if the move is not possible.
+///
+/// Note that there may be multiple moves with different properties that all
+/// start at the same pos and end at the same pos. Because of this, this function
+/// may return multiple [`MoveProp`]s.
+/// These are ordered in the correct priority, with the highest priority being first,
+/// so you should always try out the moves in this order.
+///
+/// # Assumptions
+///
+/// - `piece` is at `mov.from`
+/// - `mov.from != mov.to`
+///
+/// # Invariants
+///
+/// - the returned [`Vec`] is sorted by the priority of the [`MoveProp`]s.
+pub fn get_move_properties(piece: Piece, mov: Move, rules: &RuleSet) -> Vec<MoveProp> {
+	debug_assert!(mov.from != mov.to);
+
 	let delta = mov.delta();
 	let forward = forward(piece.color);
 
 	if rules.has(Rule::NoMoveBack) && delta.y * forward < 0 {
-		return false;
+		return Vec::new();
+	}
+
+	let mut bishop_check = is_usual_bishop_move(delta)
+		|| (rules.has(Rule::BishopOneCardinal)
+			&& ((delta.x.abs() == 1 && delta.y == 0) || (delta.x == 0 && delta.y.abs() == 1)));
+	let mut rook_check = is_usual_rook_move(delta);
+	if rules.has(Rule::SwapRBMoves) {
+		std::mem::swap(&mut bishop_check, &mut rook_check);
 	}
 
 	match piece.kind {
 		PieceKind::Pawn => {
-			(rules.has(Rule::BackwardsPawns) || delta.y.signum() == forward)
-				&& (
-					// regular move
-					(delta.y.abs() == 1 && (-1..=1).contains(&delta.x))
-					// double move
-					|| (!piece.has_moved && delta.y.abs() == 2 && delta.x == 0)
-				)
+			if delta.y.signum() != forward && !rules.has(Rule::BackwardsPawns) {
+				return Vec::new();
+			} else if delta.x == 0 {
+				if delta.y.abs() == 1 || (!piece.has_moved && delta.y.abs() == 2) {
+					return vec![MoveProp::walk(false)];
+				}
+			} else if delta.x.abs() == 1 && delta.y.abs() == 1 {
+				return vec![MoveProp::en_passant(false)];
+			}
 		}
 		PieceKind::Knight => {
 			if rules.has(Rule::TeleportingKnight) {
-				return true;
+				return vec![MoveProp::walk(true)];
 			}
-			(delta.x.abs() == 2 && delta.y.abs() == 1) || (delta.x.abs() == 1 && delta.y.abs() == 2)
+			if is_usual_knight_move(delta) {
+				return MoveProp::take_and_walk(true);
+			}
 		}
 		PieceKind::Bishop => {
-			if rules.has(Rule::SwapRBMoves) {
-				(delta.x == 0) ^ (delta.y == 0)
-			} else {
-				(delta.x.abs() == delta.y.abs() && delta != Vector2i::ZERO)
-					|| (rules.has(Rule::BishopOneCardinal) && (delta.x.abs() == 1 && delta.y == 0)
-						|| (delta.x == 0 && delta.y.abs() == 1))
+			if bishop_check {
+				return MoveProp::take_and_walk(false);
 			}
 		}
 		PieceKind::Rook => {
-			if rules.has(Rule::SwapRBMoves) {
-				(delta.x.abs() == delta.y.abs() && delta != Vector2i::ZERO)
-					|| (rules.has(Rule::BishopOneCardinal) && (delta.x.abs() == 1 && delta.y == 0)
-						|| (delta.x == 0 && delta.y.abs() == 1))
-			} else {
-				(delta.x == 0) ^ (delta.y == 0)
+			if rook_check {
+				return MoveProp::take_and_walk(false);
 			}
 		}
 		PieceKind::Queen => {
-			// rook
-			((delta.x == 0) ^ (delta.y == 0))
-			// bishop
-			|| (delta.x.abs() == delta.y.abs() && delta != Vector2i::ZERO)
+			if is_usual_rook_move(delta) || is_usual_bishop_move(delta) {
+				return MoveProp::take_and_walk(false);
+			}
 		}
 		PieceKind::King => {
-			// regular move
-			((-1..=1).contains(&delta.x) && (-1..=1).contains(&delta.y) && delta != Vector2i::ZERO)
-			// castle
-			|| ((!piece.has_moved || rules.has(Rule::KingCastleWithAnything))
-				&& delta.y == 0 && delta.x.abs() == 2)
+			if (-1..=1).contains(&delta.x) && (-1..=1).contains(&delta.y) {
+				let mut vec = vec![MoveProp::walk(false)];
+				if !rules.has(Rule::KingCantTake) {
+					vec.insert(0, MoveProp::take(false));
+				}
+				return vec;
+			} else if (!piece.has_moved || rules.has(Rule::KingCastleWithAnything))
+				&& delta.x.abs() == 2
+				&& delta.y == 0
+			{
+				return vec![MoveProp::Castle];
+			}
 		}
 	}
+
+	Vec::new()
 }
 
-pub fn is_take(piece: Piece, mov: Move, rules: &RuleSet) -> bool {
-	let delta = mov.delta();
-	let forward = forward(piece.color);
-
-	if rules.has(Rule::NoMoveBack) && delta.y * forward < 0 {
-		return false;
-	}
-
-	match piece.kind {
-		PieceKind::Pawn => {
-			(rules.has(Rule::BackwardsPawns) || delta.y.signum() == forward)
-				&& (delta.y.abs() == 1 && delta.x.abs() == 1)
-		}
-		PieceKind::Knight => {
-			if rules.has(Rule::TeleportingKnight) {
-				return false;
-			}
-			is_move(piece, mov, rules)
-		}
-		PieceKind::King => {
-			if rules.has(Rule::KingCantTake) {
-				return false;
-			}
-			// regular move
-			(-1..=1).contains(&delta.x) && (-1..=1).contains(&delta.y) && delta != Vector2i::ZERO
-			// cannot take with castle
-		}
-		_ => is_move(piece, mov, rules),
-	}
+fn is_usual_knight_move(delta: Vector2i) -> bool {
+	(delta.x.abs() == 2 && delta.y.abs() == 1) || (delta.x.abs() == 1 && delta.y.abs() == 2)
 }
 
-pub fn is_walk(piece: Piece, mov: Move, rules: &RuleSet) -> bool {
-	let delta = mov.delta();
-	let forward = forward(piece.color);
-
-	if rules.has(Rule::NoMoveBack) && delta.y * forward < 0 {
-		return false;
-	}
-
-	match piece.kind {
-		PieceKind::Pawn => {
-			(rules.has(Rule::BackwardsPawns) || delta.y.signum() == forward)
-				&& delta.x == 0
-				&& (delta.y.abs() == 1 || (!piece.has_moved && delta.y.abs() == 2))
-		}
-		PieceKind::Knight => {
-			if rules.has(Rule::TeleportingKnight) {
-				return true;
-			}
-			is_move(piece, mov, rules)
-		}
-		_ => is_move(piece, mov, rules),
-	}
+fn is_usual_rook_move(delta: Vector2i) -> bool {
+	delta.x == 0 || delta.y == 0
 }
 
+fn is_usual_bishop_move(delta: Vector2i) -> bool {
+	delta.x.abs() == delta.y.abs()
+}
+
+/// # Invariants
+///
+/// All pawn double moves are straight.
 pub fn is_pawn_double_move(piece: Piece, delta: Vector2i, rules: &RuleSet) -> bool {
 	piece.kind == PieceKind::Pawn
 		&& (rules.has(Rule::BackwardsPawns) || delta.y.signum() == forward(piece.color))
 		&& delta.x == 0
 		&& delta.y.abs() == 2
-}
-
-pub fn is_castle_move(piece: Piece, delta: Vector2i, _rules: &RuleSet) -> bool {
-	piece.kind == PieceKind::King && delta.x.abs() == 2 && delta.y == 0
 }

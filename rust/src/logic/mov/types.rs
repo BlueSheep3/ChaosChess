@@ -15,11 +15,11 @@ pub struct Move {
 }
 
 impl Move {
-	pub fn new(from: Pos, to: Pos) -> Self {
+	pub const fn new(from: Pos, to: Pos) -> Self {
 		Self { from, to }
 	}
 
-	pub fn delta(self) -> Vector2i {
+	pub const fn delta(self) -> Vector2i {
 		Vector2i::new(
 			self.to.x() as i32 - self.from.x() as i32,
 			self.to.y() as i32 - self.from.y() as i32,

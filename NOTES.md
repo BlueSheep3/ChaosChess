@@ -100,6 +100,8 @@ to the precise definitions of the terminology.
 - [ ] bishops, rooks and knights cycle their moves and queens and kings swap their moves
 - [ ] pawns can castle with other pawns
 - [x] swap bishop and rook moves
+- [ ] if a piece can not attack anything after a move, that piece can move again
+      (exact details need to be worked out, due to move repitition and stalemates)
 
 
 

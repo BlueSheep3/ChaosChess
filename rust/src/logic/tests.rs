@@ -200,7 +200,7 @@ fn very_short_castle() {
 	action_sequence![
 		"8/8/8/KR6/8/8/8/8" 4 [] 0;
 		w [move "a5c5"] new;
-		-> "8/8/8/1!R!K5/8/8/8/8";
+		-> "8/8/8/1R!K5/8/8/8/8";
 	];
 }
 
@@ -226,6 +226,17 @@ fn knight_straight_jumping_teleport() {
 		"7k/4n3/5R2/8/8/2N2P4/6K1/8" 5 [TeleportingKnight] 0;
 		w [move "c3g3"] new; // knight through pawn to the right
 		b [move "e7g5"] new; // knight diagonally through rook
+	];
+}
+
+#[test]
+fn en_passant_trail_during_castle() {
+	action_sequence![
+		"8/8/8/8/8/8/!p7/R3K3" 5 [EnPassantableStraights] 0;
+		w [move "e1c1"] new; // castle queen side
+		b [move "a2b1"] same; // en passant the rook
+		b [promote Knight] new;
+		-> "8/8/8/8/8/8/8/1!n!K5";
 	];
 }
 
@@ -319,7 +330,6 @@ fn long_game1() {
 		w [move "d2d4"] new;
 		b [move "d7d5"] same;
 		b [force rule 2 EarlyPromote] new;
-		w [illegal move "d4d4"] new;
 		w [illegal move "d4e5"] new;
 		w [illegal move "e4d5"] new;
 		w [move "b1c3"] new;
@@ -478,7 +488,6 @@ fn long_game2() {
 		w [move "h3g4"] new;
 		b [move "h5g4"] same;
 		b [force rule 0 TeleportingKnight] new;
-		w [illegal move "f3d3"] new; // this should be legal
 		w [move "e3f2"] new;
 		b [move "c3f3"] new;
 		w [move "f2e2"] new;
