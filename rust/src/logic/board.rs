@@ -171,19 +171,16 @@ mod pieces_internals {
 		}
 
 		pub fn swap(&mut self, a: Pos, b: Pos) {
-			let piece = self.get_mut(a).map(|x| {
-				let p = x.pos_piece().1;
-				x.remove();
-				p
-			});
-
-			if let Some(mut y) = self.get_mut(b) {
-				assert!(y.relocate(a));
+			let id_a = self.pos_to_id[a.y() as usize][a.x() as usize];
+			let id_b = self.pos_to_id[b.y() as usize][b.x() as usize];
+			if let Some(id_a) = id_a {
+				self.id_lookup.get_mut(&id_a).unwrap().0 = b;
 			}
-
-			if let Some(piece) = piece {
-				self.add_piece(b, piece).unwrap();
+			if let Some(id_b) = id_b {
+				self.id_lookup.get_mut(&id_b).unwrap().0 = a;
 			}
+			self.pos_to_id[a.y() as usize][a.x() as usize] = id_b;
+			self.pos_to_id[b.y() as usize][b.x() as usize] = id_a;
 		}
 
 		pub fn clone_id_to(&mut self, id: usize, to: Pos) -> Option<PieceInstMut<'_>> {

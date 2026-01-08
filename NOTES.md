@@ -9,7 +9,7 @@ to the precise definitions of the terminology.
 - [ ] queens can knight jump
 - [ ] pawns can do knight movement
 - [ ] when moving a rook, that one swaps with a bishop
-- [/] taking a piece instead just swaps it with the taker
+- [x] taking a piece instead just swaps it with the taker
       (check still works and you can't move into check)
 - [ ] if you can take a piece, you have to
 - [ ] knight can't jump over pieces(2 first then 90° turn and 1)

@@ -136,10 +136,6 @@ rules! {
 		10, NoMoveWithPieceInFront, "Intimidation",
 		"Pieces with another piece in front of them can't move.", "",
 	];
-	// [ // TODO
-	// 	11, TakingSwaps, "Taking Swaps Pieces",
-	// 	"Every direct take instead just swaps the 2 pieces involved.", "",
-	// ];
 	[
 		11, BishopOneCardinal, "Slighlty cardinal Bishops",
 		"Bishops can move one space cardinally.", "",
@@ -147,5 +143,9 @@ rules! {
 	[
 		12, TeleportingKnight, "Teleporting Knight",
 		"Knights can teleport anywhere, but can't take.", "",
+	];
+	[
+		13, TakingSwaps, "Taking Swaps Pieces",
+		"Every direct take instead just swaps the 2 pieces involved.", "",
 	];
 }

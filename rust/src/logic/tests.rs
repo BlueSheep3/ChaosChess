@@ -240,6 +240,17 @@ fn en_passant_trail_during_castle() {
 	];
 }
 
+#[test]
+fn swap_rule() {
+	action_sequence![
+		"r7/8/1p6/8/8/8/8/R7" 5 [TakingSwaps, EnPassantableStraights] 0;
+		w [move "a1a8"] new; // white rook swaps with black rook
+		-> "R7/8/1p6/8/8/8/8/r7";
+		b [move "b6a5"] new; // black pawn en passants white rook
+		-> "8/8/8/p7/8/8/8/r7";
+	];
+}
+
 // ##############
 // # LONG TESTS #
 // ##############

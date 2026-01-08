@@ -90,70 +90,97 @@ pub fn try_valid_regular_move(
 		return None;
 	}
 
-	// #####################################
-	// # TAKING CHECKS AND KILLING PROCESS #
-	// #####################################
-
-	let win_state;
 	match taking_type {
 		TakingType::Take { can_en_passant } => {
-			if move_can_be_take(&board, mov, from_piece, can_en_passant, rules)
-				&& let Some((w, b)) = try_perform_kills_of_take(
-					board.clone(),
-					mov,
-					from_id,
-					from_piece,
-					can_en_passant,
-					rules,
-				) {
-				win_state = w;
-				board = b;
-			} else {
+			if !move_can_be_take(&board, mov, from_piece, can_en_passant, rules) {
 				return None;
 			}
 		}
 		TakingType::Walk => {
-			if board.pieces.get(mov.to).is_none() {
-				win_state = WinState::new(false, false);
-			} else {
+			if board.pieces.get(mov.to).is_some() {
 				return None;
 			}
 		}
 	}
 
-	// ####################################
-	// # RELOCATING (AND LINKING) PROCESS #
-	// ####################################
+	// #####################
+	// # DO IMMEDIATE MOVE #
+	// #####################
 
-	// the kill_piece above might have killed this piece as well
-	if let Some(mut from_inst) = board.pieces.get_mut(mov.from) {
-		// this performs regular relocation
-		assert!(
-			from_inst.relocate(mov.to),
-			"kill should guarantee that mov.to is empty"
-		);
-		from_inst.piece_mut().has_moved = true;
+	let mut win_state = WinState::new(false, false);
+	let mut is_valid_take = false;
 
-		// using mov.to to access the piece is a bit weird,
-		// maybe you should get its id before relocating it and that use that here
-		let piece = *from_inst.piece();
-		let id = from_inst.id();
-		let delta = mov.delta();
+	match taking_type {
+		TakingType::Take { can_en_passant: _ } => {
+			if rules.has(Rule::TakingSwaps) {
+				// doing a swap via this rule still counts as a take,
+				// even though you didnt actually kill any piece
+				is_valid_take = true;
 
-		// place en passant link on pawn double move or straights if the rule is enabled
-		if (possible::is_pawn_double_move(piece, delta, rules)
-			|| rules.has(Rule::EnPassantableStraights))
-			&& let Some(dir) = super::get_straight_dir(delta)
-		{
-			let mut pos = mov.from;
-			loop {
-				pos = pos.strict_add([dir.x, dir.y]);
-				if pos == mov.to {
-					break;
-				}
-				board.push_future_link(pos, id, true);
+				board.pieces.swap(mov.from, mov.to);
+				link_regular_move(&mut board, mov, from_piece, from_id, rules);
+			} else if let Some(to_piece) = board.pieces.get(mov.to) {
+				// kill immediate piece
+				let id = to_piece.id();
+				let (new_board, new_win_state) = kill_piece(board, from_id, id, rules)?;
+				board = new_board;
+				win_state = win_state.or(new_win_state);
+				is_valid_take = true;
+			}
+			// this relocation must happen no matter if anything was killed,
+			// but the TakingSwaps rule has special relocation logic
+			if !rules.has(Rule::TakingSwaps) {
+				// FIXME the kill_piece function may have replaced this with a
+				// different piece. in that case, this should do nothing.
+				// it currently just does the same relocation.
+				maybe_relocate_and_link_regular_move(&mut board, mov, rules);
 			}
 		}
+		TakingType::Walk => {
+			maybe_relocate_and_link_regular_move(&mut board, mov, rules);
+		}
+	}
+
+	// ###############################
+	// # MAYBE KILL LINKED POSITIONS #
+	// ###############################
+
+	// The piece that is currently moving might have already been killed,
+	// or moved somewhere else, meaning it doesn't actually move to mov.to.
+	// Still, these linked kills should happen, because you typically think
+	// about a move as doing all of these things at the same time.
+
+	if let TakingType::Take { can_en_passant } = taking_type {
+		for link in board.get_active_links_at(mov.to).collect::<Vec<_>>() {
+			let Some(linked_piece) = board.pieces.by_id(link.id) else {
+				continue;
+			};
+			// This uses from_piece, which describes what the piece looked like at the
+			// start of the move. However it might have changed during this process, due
+			// to the kill_piece calls. The piece might have dissapeared during that time
+			// as well though, which would stop all future en passant attempts, which i
+			// think is a weirder and more common side effect, which this avoids.
+			if !is_piece_takable(from_piece, linked_piece.piece(), rules) {
+				continue;
+			}
+			if link.is_en_passant && !can_en_passant {
+				continue;
+			}
+
+			if let Some((new_board, new_win_state)) =
+				kill_piece(board.clone(), from_id, link.id, rules)
+			{
+				board = new_board;
+				win_state = win_state.or(new_win_state);
+				is_valid_take = true;
+			}
+		}
+	}
+
+	if matches!(taking_type, TakingType::Take { .. }) && !is_valid_take {
+		// despite this being a take, no piece was killed, so the take is not valid
+		// (with certain rules, you might not have to kill anything for is_valid_take to be set to true)
+		return None;
 	}
 
 	Some((win_state, board))
@@ -216,6 +243,47 @@ pub fn try_valid_castle_move(
 	Some((win_state, board))
 }
 
+// does nothing if there is no piece at `mov.from`
+fn maybe_relocate_and_link_regular_move(board: &mut Board, mov: Move, rules: &RuleSet) {
+	let Some(mut from_inst) = board.pieces.get_mut(mov.from) else {
+		return;
+	};
+
+	// this performs regular relocation
+	assert!(
+		from_inst.relocate(mov.to),
+		"kill should guarantee that mov.to is empty"
+	);
+	from_inst.piece_mut().has_moved = true;
+
+	let piece = *from_inst.piece();
+	let id = from_inst.id();
+	link_regular_move(board, mov, piece, id, rules);
+}
+
+/// # Assumptions
+///
+/// - A piece with id `id` exists, which is equal to `piece`
+/// - That piece just performed the move `mov`
+fn link_regular_move(board: &mut Board, mov: Move, piece: Piece, id: usize, rules: &RuleSet) {
+	let delta = mov.delta();
+
+	// place en passant link on pawn double move or straights if the rule is enabled
+	if (possible::is_pawn_double_move(piece, delta, rules)
+		|| rules.has(Rule::EnPassantableStraights))
+		&& let Some(dir) = super::get_straight_dir(delta)
+	{
+		let mut pos = mov.from;
+		loop {
+			pos = pos.strict_add([dir.x, dir.y]);
+			if pos == mov.to {
+				break;
+			}
+			board.push_future_link(pos, id, true);
+		}
+	}
+}
+
 fn move_can_be_take(
 	board: &Board,
 	mov: Move,
@@ -231,75 +299,7 @@ fn move_can_be_take(
 	}
 }
 
-fn try_perform_kills_of_take(
-	mut board: Board,
-	mov: Move,
-	from_id: usize,
-	from_piece: Piece,
-	can_en_passant: bool,
-	rules: &RuleSet,
-) -> Option<(WinState, Board)> {
-	let mut win_state = WinState::new(false, false);
-	// in order for this to be a take, you must kill at least one piece here
-	let mut is_valid_take = false;
-
-	// The current approach to making a taking move is to first kill all pieces
-	// at the pos you are moving to and then relocate the piece there.
-	// However, this has the unintuitive consequence that you do not relocate to
-	// mov.to immediatly after killing the piece at mov.to.
-	// This creates a problem for Rule::TakingSwaps, because this either means that
-	// this function must handle the swapping (which is very bad) or means that
-	// the final relocation code has to deal with both mov.to being non empty
-	// and/or mov.from being empty but still swapping the pieces despite that.
-	// While the latter is possible to implement (but annoying), this behaviour
-	// is still unintuitive, because the rule states that the piece should swap
-	// immediatly when taking, which is observable if the linked takes have side-effects.
-	// On the other hand, it might be unintuitive that direct takes kill before having
-	// relocated the piece, while linked take kill after the relocation (if this new
-	// system were to be implemented).
-
-	// if rules.has(Rule::TakingSwaps) {
-	// 	// doing a swap via this rule still counts as a take,
-	// 	// even though you didnt actually kill any piece
-	// 	is_valid_take = true;
-	// 	// the swapping will be hanled by the relocation at the end of try_valid_move
-	// } else
-	if let Some(to_piece) = board.pieces.get(mov.to) {
-		// kill immediate piece
-		let id = to_piece.id();
-		let (new_board, new_win_state) = kill_piece(board, from_id, id, rules)?;
-		board = new_board;
-		win_state = win_state.or(new_win_state);
-		is_valid_take = true;
-	}
-
-	// kill pieces at linked positions
-	for link in board.get_active_links_at(mov.to).collect::<Vec<_>>() {
-		let Some(linked_piece) = board.pieces.by_id(link.id) else {
-			continue;
-		};
-		// This uses from_piece, which describes what the piece looked like at the
-		// start of the move. However it might have changed during this process, due
-		// to the kill_piece calls. The piece might have dissapeared during that time
-		// as well though, which would stop all future en passant attempts, which i
-		// think is a weirder and more common side effect, which this avoids.
-		if !is_piece_takable(from_piece, linked_piece.piece(), rules) {
-			continue;
-		}
-		if link.is_en_passant && !can_en_passant {
-			continue;
-		}
-
-		if let Some((new_board, new_win_state)) = kill_piece(board.clone(), from_id, link.id, rules)
-		{
-			board = new_board;
-			win_state = win_state.or(new_win_state);
-			is_valid_take = true;
-		}
-	}
-	is_valid_take.then_some((win_state, board))
-}
-
+// which checks should be in here, and which should be in kill_piece?
 fn is_piece_takable(attacker: Piece, victim: Piece, _rules: &RuleSet) -> bool {
 	attacker.color != victim.color
 }
