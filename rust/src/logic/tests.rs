@@ -245,9 +245,36 @@ fn swap_rule() {
 	action_sequence![
 		"r7/8/1p6/8/8/8/8/R7" 5 [TakingSwaps, EnPassantableStraights] 0;
 		w [move "a1a8"] new; // white rook swaps with black rook
-		-> "R7/8/1p6/8/8/8/8/r7";
+		-> "!R7/8/1p6/8/8/8/8/!r7";
 		b [move "b6a5"] new; // black pawn en passants white rook
-		-> "8/8/8/p7/8/8/8/r7";
+		-> "8/8/8/!p7/8/8/8/!r7";
+	];
+}
+
+#[test]
+#[allow(unreachable_code)]
+fn cant_swap_take_if_same_value() {
+	action_sequence![
+		"8/8/8/4!b3/8/3N4/8/8" 5 [TakingSwaps] 0;
+		w [move "d3e5"] new; // knight can swap with bishop
+		-> "8/8/8/4!N3/8/3!b4/8/8";
+	];
+	action_sequence![
+		"8/8/8/4!b3/8/3N4/8/8" 5 [TakingSwaps, NoTakeSameValue] 0;
+		w [illegal move "d3e5"] new; // knight cannot swap, because they have the same value
+	];
+}
+
+#[test]
+fn promote_during_opponents_turn() {
+	action_sequence![
+		"8/1p6/8/8/8/8/8/1R6" 1 [TakingSwaps] 0;
+		w [move "b1b7"] same; // rook swaps with pawn
+		b [promote Queen] same; // still white's turn, but black gets to promote
+		w [force rule 0 NoTakeSameValue] new;
+		-> "8/1!R6/8/8/8/8/8/1!q6";
+		b [move "b1b7"] same; // now it's actually black's turn
+		-> "8/1!q6/8/8/8/8/8/8";
 	];
 }
 

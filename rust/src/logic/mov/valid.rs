@@ -118,7 +118,15 @@ pub fn try_valid_regular_move(
 				is_valid_take = true;
 
 				board.pieces.swap(mov.from, mov.to);
-				link_regular_move(&mut board, mov, from_piece, from_id, rules);
+				if let Some(mut from_inst) = board.pieces.get_mut(mov.from) {
+					from_inst.piece_mut().has_moved = true;
+				}
+				if let Some(mut to_inst) = board.pieces.get_mut(mov.to) {
+					to_inst.piece_mut().has_moved = true;
+				}
+				if board.pieces.by_id(from_id).is_some() {
+					link_regular_move(&mut board, mov, from_piece, from_id, rules);
+				}
 			} else if let Some(to_piece) = board.pieces.get(mov.to) {
 				// kill immediate piece
 				let id = to_piece.id();
@@ -299,9 +307,10 @@ fn move_can_be_take(
 	}
 }
 
-// which checks should be in here, and which should be in kill_piece?
-fn is_piece_takable(attacker: Piece, victim: Piece, _rules: &RuleSet) -> bool {
+fn is_piece_takable(attacker: Piece, victim: Piece, rules: &RuleSet) -> bool {
 	attacker.color != victim.color
+		&& (!rules.has(Rule::NoTakeSameValue)
+			|| attacker.get_value(rules) != victim.get_value(rules))
 }
 
 /// # Assumptions
@@ -333,9 +342,6 @@ fn kill_piece(
 	let mut attacker_should_die = false;
 	if let Some(attacker) = board.pieces.by_id(attacker_id) {
 		let [a, v] = [attacker.piece(), victim.piece()];
-		if rules.has(Rule::NoTakeSameValue) && a.get_value(rules) == v.get_value(rules) {
-			return None;
-		}
 		if rules.has(Rule::LethalTakeHigherValue) && a.get_value(rules) < v.get_value(rules) {
 			attacker_should_die = true;
 		}
