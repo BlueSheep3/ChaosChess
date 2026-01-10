@@ -17,6 +17,7 @@ mod macros;
 
 use godot::{
 	init::{ExtensionLibrary, gdextension},
+	meta::AsArg,
 	prelude::*,
 };
 
@@ -30,4 +31,13 @@ unsafe impl ExtensionLibrary for RustExtension {}
 #[class(init, base = Node)]
 struct Root {
 	base: Base<Node>,
+}
+
+fn spawn<T>(path: impl AsArg<GString>) -> Gd<T>
+where
+	T: Inherits<Node>,
+{
+	let node = load::<PackedScene>(path);
+	let node = node.instantiate().unwrap();
+	node.cast::<T>()
 }

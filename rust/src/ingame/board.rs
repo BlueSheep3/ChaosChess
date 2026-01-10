@@ -31,7 +31,7 @@ impl Board {
 	pub fn do_move(mov: logic::Move);
 
 	#[signal]
-	pub fn do_promote(choice: logic::PieceKind);
+	pub fn do_promote(choice: logic::PieceKind, pos: logic::Pos);
 }
 
 #[godot_api]
@@ -96,9 +96,9 @@ impl Board {
 		self.can_move = can_move;
 	}
 
-	pub fn start_promotion(&mut self, pos: logic::Pos, options: &[logic::PieceKind]) {
-		let mut piece = self.board_state.pieces.get(pos).unwrap().piece();
-		let pos = logic_pos_to_local_pos(pos);
+	pub fn start_promotion(&mut self, logic_pos: logic::Pos, options: &[logic::PieceKind]) {
+		let mut piece = self.board_state.pieces.get(logic_pos).unwrap().piece();
+		let pos = logic_pos_to_local_pos(logic_pos);
 		let vec = match piece.color {
 			logic::PieceColor::White => Vector2::new(0., -40.),
 			logic::PieceColor::Black => Vector2::new(0., 40.),
@@ -109,15 +109,17 @@ impl Board {
 			let mut node = PromotionPreviewPiece::spawn(piece);
 			self.promoting_piece_parent.add_child(&node);
 			node.set_position(pos);
-			connect_signal!(node, pressed, self, move |s| s.finish_promotion(option));
+			connect_signal!(node, pressed, self, move |s| {
+				s.finish_promotion(option, logic_pos)
+			});
 		}
 	}
 
-	fn finish_promotion(&mut self, choice: logic::PieceKind) {
+	fn finish_promotion(&mut self, choice: logic::PieceKind, pos: logic::Pos) {
 		for mut child in self.promoting_piece_parent.get_children().iter_shared() {
 			child.queue_free();
 		}
-		self.signals().do_promote().emit(choice);
+		self.signals().do_promote().emit(choice, pos);
 	}
 
 	pub fn set_board_state(&mut self, board: logic::Board) {

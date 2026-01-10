@@ -1,0 +1,19 @@
+[gd_scene load_steps=2 format=3 uid="uid://c1gbd7xojtsxa"]
+
+[ext_resource type="Theme" uid="uid://r8diie66udx2" path="res://themes/white_turn_panel_inactive.tres" id="1_aoa67"]
+
+[node name="HistoryAction" type="HistoryAction" node_paths=PackedStringArray("label")]
+label = NodePath("Label")
+offset_right = 24.0
+offset_bottom = 21.0
+theme = ExtResource("1_aoa67")
+
+[node name="Label" type="Label" parent="."]
+self_modulate = Color(0.003921569, 0.003921569, 0.003921569, 1)
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 1
+theme_override_font_sizes/font_size = 12
+text = "move"
+horizontal_alignment = 1
+vertical_alignment = 1

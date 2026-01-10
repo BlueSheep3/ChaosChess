@@ -62,17 +62,10 @@ impl Piece {
 	}
 
 	pub const fn to_fen_char(self) -> char {
-		let lowercase = match self.kind {
-			PieceKind::Pawn => 'p',
-			PieceKind::Knight => 'n',
-			PieceKind::Bishop => 'b',
-			PieceKind::Rook => 'r',
-			PieceKind::Queen => 'q',
-			PieceKind::King => 'k',
-		};
+		let uppercase = self.kind.to_uppercase_fen_char();
 		match self.color {
-			PieceColor::White => lowercase.to_ascii_uppercase(),
-			PieceColor::Black => lowercase,
+			PieceColor::White => uppercase,
+			PieceColor::Black => uppercase.to_ascii_lowercase(),
 		}
 	}
 
@@ -96,6 +89,19 @@ impl Piece {
 			color,
 			has_moved,
 		})
+	}
+}
+
+impl PieceKind {
+	pub const fn to_uppercase_fen_char(self) -> char {
+		match self {
+			PieceKind::Pawn => 'P',
+			PieceKind::Knight => 'N',
+			PieceKind::Bishop => 'B',
+			PieceKind::Rook => 'R',
+			PieceKind::Queen => 'Q',
+			PieceKind::King => 'K',
+		}
 	}
 }
 

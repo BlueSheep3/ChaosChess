@@ -165,6 +165,10 @@ impl GameState {
 		&self.actions[0]
 	}
 
+	pub fn remaining_actions(&self) -> &Vec<Action> {
+		&self.actions
+	}
+
 	pub fn get_reroll_counter(&self, player: PlayerColor) -> usize {
 		match player {
 			PlayerColor::White => (self.turn_counter + 1) % (2 * self.max_reroll_counter) / 2,
@@ -178,6 +182,10 @@ impl GameState {
 
 	pub fn get_max_reroll_counter(&self) -> usize {
 		self.max_reroll_counter
+	}
+
+	pub fn get_turn_counter(&self) -> usize {
+		self.turn_counter
 	}
 
 	// ############################ DOING ACTIONS ############################

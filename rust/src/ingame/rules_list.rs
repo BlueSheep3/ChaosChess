@@ -82,6 +82,8 @@ pub struct RuleButton {
 	#[export]
 	icon: OnEditor<Gd<TextureRect>>,
 	#[export]
+	id_label: OnEditor<Gd<Label>>,
+	#[export]
 	button: OnEditor<Gd<Button>>,
 
 	base: Base<PanelContainer>,
@@ -89,9 +91,7 @@ pub struct RuleButton {
 
 impl RuleButton {
 	fn spawn(rule: logic::Rule) -> Gd<Self> {
-		let node = load::<PackedScene>("uid://cw0jbm40mgsf4");
-		let node = node.instantiate().unwrap();
-		let mut node = node.cast::<Self>();
+		let mut node = crate::spawn::<Self>("uid://cw0jbm40mgsf4");
 		node.bind_mut().update_rule(rule);
 		node
 	}
@@ -117,6 +117,7 @@ impl RuleButton {
 		if rule.get_icon() != "" {
 			self.icon.set_texture(&load::<Texture2D>(rule.get_icon()));
 		}
+		self.id_label.set_text(&format!(" {}", rule.get_id()));
 	}
 
 	fn set_disabled(&mut self, disabled: bool) {

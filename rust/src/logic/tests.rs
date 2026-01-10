@@ -278,6 +278,24 @@ fn promote_during_opponents_turn() {
 	];
 }
 
+#[test]
+#[allow(unreachable_code)]
+fn intimidated_castle() {
+	action_sequence![
+		"p7/8/8/8/4P3/8/PPPP1PPP/R3K3" 5 [NoMoveWithPieceInFront] 0;
+		w [illegal move "e1c1"] new; // pawn is in front of rook, which would castle with king
+		w [move "a2a3"] new;
+		b [move "a8a7"] new;
+		w [move "e1c1"] new; // now that the a2 pawn is gone, you can castle
+		-> "8/!p7/8/8/4P3/!P7/1PPP1PPP/2!K!R4";
+	];
+	action_sequence![
+		"p7/8/8/8/4P3/8/PPPP1PPP/3RK3" 5 [NoMoveWithPieceInFront] 0;
+		w [move "e1c1"] new; // the rook doesnt have to move for this castle, so it works
+		-> "p7/8/8/8/4P3/8/PPPP1PPP/2!KR4"; // notice that the rook has not moved
+	];
+}
+
 // ##############
 // # LONG TESTS #
 // ##############

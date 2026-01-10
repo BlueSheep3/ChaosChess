@@ -1,0 +1,11 @@
+[gd_scene format=3 uid="uid://cmhf11meagqo7"]
+
+[node name="HistoryTurn" type="HistoryTurn" node_paths=PackedStringArray("turn_number_label")]
+turn_number_label = NodePath("TurnNumber")
+offset_right = 39.0
+offset_bottom = 21.0
+
+[node name="TurnNumber" type="Label" parent="."]
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
+text = "0:"

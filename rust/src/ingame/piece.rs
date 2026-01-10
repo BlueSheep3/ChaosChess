@@ -1,6 +1,6 @@
 use crate::{connect_signal, logic};
 use godot::{
-	classes::{Area2D, InputEvent, InputEventMouseButton, PackedScene, Sprite2D, Texture2D},
+	classes::{Area2D, InputEvent, InputEventMouseButton, Sprite2D, Texture2D},
 	prelude::*,
 };
 
@@ -26,9 +26,7 @@ impl INode2D for Piece {
 
 impl Piece {
 	pub fn spawn(piece: logic::Piece) -> Gd<Self> {
-		let node = load::<PackedScene>("uid://8twuh3lqew6b");
-		let node = node.instantiate().unwrap();
-		let mut node = node.cast::<Self>();
+		let mut node = crate::spawn::<Self>("uid://8twuh3lqew6b");
 		node.bind_mut().piece = piece;
 		node
 	}
@@ -63,9 +61,7 @@ pub struct PromotionPreviewPiece {
 
 impl PromotionPreviewPiece {
 	pub fn spawn(piece: logic::Piece) -> Gd<Self> {
-		let node = load::<PackedScene>("uid://cdysve806p3lm");
-		let node = node.instantiate().unwrap();
-		let mut node = node.cast::<Self>();
+		let mut node = crate::spawn::<Self>("uid://cdysve806p3lm");
 		node.bind_mut().piece.bind_mut().piece = piece;
 		node
 	}

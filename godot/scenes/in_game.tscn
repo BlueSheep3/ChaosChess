@@ -6,8 +6,9 @@
 [ext_resource type="Texture2D" uid="uid://5cncowuvsylg" path="res://sprites/pieces/black_king.png" id="3_cela1"]
 [ext_resource type="Theme" uid="uid://3hrixjyc3qa" path="res://themes/black_turn_panel_inactive.tres" id="4_or4b6"]
 
-[node name="InGame" type="InGame" node_paths=PackedStringArray("rules_list", "white_turn_panel", "black_turn_panel", "white_reroll_counter", "black_reroll_counter")]
+[node name="InGame" type="InGame" node_paths=PackedStringArray("rules_list", "game_history", "white_turn_panel", "black_turn_panel", "white_reroll_counter", "black_reroll_counter")]
 rules_list = NodePath("MarginContainer/AspectRatioContainer/HBoxContainer/LeftPanel/MarginContainer/VBoxContainer/RulesList")
+game_history = NodePath("MarginContainer/AspectRatioContainer/HBoxContainer/RightPanel/MarginContainer/VBoxContainer/GameHistory")
 white_turn_panel = NodePath("MarginContainer/AspectRatioContainer/HBoxContainer/LeftPanel/MarginContainer/VBoxContainer/HBoxContainer/WhitePanel")
 black_turn_panel = NodePath("MarginContainer/AspectRatioContainer/HBoxContainer/LeftPanel/MarginContainer/VBoxContainer/HBoxContainer/BlackPanel")
 white_reroll_counter = NodePath("MarginContainer/AspectRatioContainer/HBoxContainer/LeftPanel/MarginContainer/VBoxContainer/HBoxContainer/WhitePanel/HBoxContainer/Label")
@@ -143,5 +144,40 @@ remote_path = NodePath("../../../../../../Board")
 layout_mode = 2
 size_flags_horizontal = 3
 
-[node name="VBoxContainer" type="VBoxContainer" parent="MarginContainer/AspectRatioContainer/HBoxContainer/RightPanel"]
+[node name="MarginContainer" type="MarginContainer" parent="MarginContainer/AspectRatioContainer/HBoxContainer/RightPanel"]
 layout_mode = 2
+theme_override_constants/margin_left = 6
+theme_override_constants/margin_top = 6
+theme_override_constants/margin_right = 6
+theme_override_constants/margin_bottom = 6
+
+[node name="VBoxContainer" type="VBoxContainer" parent="MarginContainer/AspectRatioContainer/HBoxContainer/RightPanel/MarginContainer"]
+layout_mode = 2
+
+[node name="GameHistoryLabel" type="Label" parent="MarginContainer/AspectRatioContainer/HBoxContainer/RightPanel/MarginContainer/VBoxContainer"]
+custom_minimum_size = Vector2(40, 25)
+layout_mode = 2
+text = "Game History"
+horizontal_alignment = 1
+vertical_alignment = 1
+autowrap_mode = 3
+
+[node name="GameHistory" type="GameHistory" parent="MarginContainer/AspectRatioContainer/HBoxContainer/RightPanel/MarginContainer/VBoxContainer" node_paths=PackedStringArray("content_list")]
+content_list = NodePath("MarginContainer/VBoxContainer")
+layout_mode = 2
+size_flags_vertical = 3
+horizontal_scroll_mode = 3
+
+[node name="MarginContainer" type="MarginContainer" parent="MarginContainer/AspectRatioContainer/HBoxContainer/RightPanel/MarginContainer/VBoxContainer/GameHistory"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+theme_override_constants/margin_left = 3
+theme_override_constants/margin_top = 3
+theme_override_constants/margin_right = 3
+theme_override_constants/margin_bottom = 3
+
+[node name="VBoxContainer" type="VBoxContainer" parent="MarginContainer/AspectRatioContainer/HBoxContainer/RightPanel/MarginContainer/VBoxContainer/GameHistory/MarginContainer"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3

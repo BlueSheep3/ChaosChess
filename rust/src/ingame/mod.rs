@@ -1,9 +1,13 @@
 mod board;
-mod move_list;
+mod game_history;
 mod piece;
 mod rules_list;
 
-use self::{board::Board as VisualBoard, rules_list::RulesList};
+use self::{
+	board::Board as VisualBoard,
+	game_history::{GameHistory, PastAction},
+	rules_list::RulesList,
+};
 use crate::{
 	connect_signal,
 	logic::{self, ActionKind, ActionResponse, Board, GameState, Move, RuleSet},
@@ -23,6 +27,8 @@ struct InGame {
 	visual_board: OnReady<Gd<VisualBoard>>,
 	#[export]
 	rules_list: OnEditor<Gd<RulesList>>,
+	#[export]
+	game_history: OnEditor<Gd<GameHistory>>,
 
 	#[export]
 	white_turn_panel: OnEditor<Gd<PanelContainer>>,
@@ -66,6 +72,11 @@ impl IControl for InGame {
 		self.update_turn_panels();
 		self.update_which_action_can_be_done();
 
+		let mut history = self.game_history.bind_mut();
+		history.finish_turn(0);
+		history.update_remaining_future_actions(self.gamestate.remaining_actions());
+		drop(history);
+
 		let rules = &self.gamestate.rules().vec;
 		let max_reroll = self.gamestate.get_max_reroll_counter();
 		godot_print!("standard {max_reroll} {rules:?} 0x{seed:016x};");
@@ -86,6 +97,14 @@ impl IControl for InGame {
 impl InGame {
 	fn on_do_move(&mut self, mov: Move) {
 		let player = self.actionable_player_letter();
+
+		let piece_kind = self
+			.gamestate
+			.board()
+			.pieces
+			.get(mov.from)
+			.map(|p| p.piece().kind);
+
 		match self.gamestate.try_move(mov) {
 			Some(response) => {
 				let response_str = response_string(&response);
@@ -94,6 +113,9 @@ impl InGame {
 				bind.set_board_state(self.gamestate.board().clone());
 				bind.redraw();
 				drop(bind);
+				self.game_history
+					.bind_mut()
+					.perform_action(PastAction::Move(mov, piece_kind.unwrap()));
 				self.handle_action_response(response);
 
 				godot_print!("{player} [move \"{mov}\"] {response_str};");
@@ -109,8 +131,17 @@ impl InGame {
 	fn on_reroll_rule(&mut self, index: u32) {
 		let player = self.actionable_player_letter();
 		let index = index as usize;
+		let prev_rule = self.gamestate.rules().vec[index];
 		let response = self.gamestate.reroll_rule(index);
 		let response_str = response_string(&response);
+		let new_rule = self.gamestate.rules().vec[index];
+
+		self.game_history
+			.bind_mut()
+			.perform_action(PastAction::Reroll {
+				from: prev_rule,
+				to: new_rule,
+			});
 		self.handle_action_response(response);
 		self.rules_list
 			.bind_mut()
@@ -120,14 +151,19 @@ impl InGame {
 		godot_print!("{player} [force rule {index} {rule:?}] {response_str};");
 	}
 
-	fn on_do_promote(&mut self, choice: logic::PieceKind) {
+	fn on_do_promote(&mut self, choice: logic::PieceKind, pos: logic::Pos) {
 		let player = self.actionable_player_letter();
 		let response = self.gamestate.promote(choice);
 		let response_str = response_string(&response);
+
 		let mut bind = self.visual_board.bind_mut();
 		bind.set_board_state(self.gamestate.board().clone());
 		bind.redraw();
 		drop(bind);
+
+		self.game_history
+			.bind_mut()
+			.perform_action(PastAction::Promote { pos, choice });
 		self.handle_action_response(response);
 
 		godot_print!("{player} [promote {choice:?}] {response_str};");
@@ -138,6 +174,9 @@ impl InGame {
 			ActionResponse::SameTurn => (),
 			ActionResponse::NewTurn => {
 				self.update_turn_panels();
+				self.game_history
+					.bind_mut()
+					.finish_turn(self.gamestate.get_turn_counter());
 			}
 			ActionResponse::GameEnd { win_color } => {
 				match win_color {
@@ -147,6 +186,9 @@ impl InGame {
 				// TODO actually trigger some visuals for winning
 			}
 		}
+		self.game_history
+			.bind_mut()
+			.update_remaining_future_actions(self.gamestate.remaining_actions());
 		self.update_which_action_can_be_done();
 	}
 
@@ -189,32 +231,18 @@ impl InGame {
 	}
 
 	fn update_turn_panels(&mut self) {
-		self.white_reroll_counter.set_text(
-			&self
-				.gamestate
-				.get_reroll_counter(logic::PlayerColor::White)
-				.to_string(),
-		);
-		self.black_reroll_counter.set_text(
-			&self
-				.gamestate
-				.get_reroll_counter(logic::PlayerColor::Black)
-				.to_string(),
-		);
-		match self.gamestate.get_current_turn_player() {
-			logic::PlayerColor::White => {
-				self.white_turn_panel
-					.set_theme(&load::<Theme>("uid://bhdvcjo5l6rb8"));
-				self.black_turn_panel
-					.set_theme(&load::<Theme>("uid://3hrixjyc3qa"));
-			}
-			logic::PlayerColor::Black => {
-				self.white_turn_panel
-					.set_theme(&load::<Theme>("uid://r8diie66udx2"));
-				self.black_turn_panel
-					.set_theme(&load::<Theme>("uid://bvyyvml0r4ngn"));
-			}
-		}
+		use logic::PlayerColor::{Black as B, White as W};
+
+		self.white_reroll_counter
+			.set_text(&self.gamestate.get_reroll_counter(W).to_string());
+		self.black_reroll_counter
+			.set_text(&self.gamestate.get_reroll_counter(B).to_string());
+
+		let current_player = self.gamestate.get_current_turn_player();
+		self.white_turn_panel
+			.set_theme(&get_player_panel_theme(W, current_player == W));
+		self.black_turn_panel
+			.set_theme(&get_player_panel_theme(B, current_player == B));
 	}
 
 	fn actionable_player_letter(&self) -> char {
@@ -230,5 +258,15 @@ fn response_string(response: &ActionResponse) -> &'static str {
 		ActionResponse::SameTurn => "same",
 		ActionResponse::NewTurn => "new",
 		ActionResponse::GameEnd { .. } => "end",
+	}
+}
+
+fn get_player_panel_theme(player: logic::PlayerColor, is_active: bool) -> Gd<Theme> {
+	use logic::PlayerColor as C;
+	match (player, is_active) {
+		(C::White, true) => load::<Theme>("uid://bhdvcjo5l6rb8"),
+		(C::White, false) => load::<Theme>("uid://r8diie66udx2"),
+		(C::Black, true) => load::<Theme>("uid://bvyyvml0r4ngn"),
+		(C::Black, false) => load::<Theme>("uid://3hrixjyc3qa"),
 	}
 }

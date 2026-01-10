@@ -70,6 +70,12 @@ macro_rules! rules {
 		}
 
 		impl Rule {
+			pub const fn get_id(self) -> u16 {
+				match self {
+					$(Self::$ident => $id,)*
+				}
+			}
+
 			pub const fn get_name(self) -> &'static str {
 				match self {
 					$(Self::$ident => $name,)*
