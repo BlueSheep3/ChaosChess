@@ -6,7 +6,7 @@ mod rules_list;
 use self::{board::Board as VisualBoard, rules_list::RulesList};
 use crate::{
 	connect_signal,
-	logic::{self, Action, ActionResponse, Board, GameState, Move, RuleSet},
+	logic::{self, ActionKind, ActionResponse, Board, GameState, Move, RuleSet},
 };
 use godot::{
 	classes::{Control, IControl, InputEvent, InputEventKey, Label, PanelContainer, Theme},
@@ -85,7 +85,7 @@ impl IControl for InGame {
 
 impl InGame {
 	fn on_do_move(&mut self, mov: Move) {
-		let player = self.current_player_letter();
+		let player = self.actionable_player_letter();
 		match self.gamestate.try_move(mov) {
 			Some(response) => {
 				let response_str = response_string(&response);
@@ -107,7 +107,7 @@ impl InGame {
 	}
 
 	fn on_reroll_rule(&mut self, index: u32) {
-		let player = self.current_player_letter();
+		let player = self.actionable_player_letter();
 		let index = index as usize;
 		let response = self.gamestate.reroll_rule(index);
 		let response_str = response_string(&response);
@@ -121,7 +121,7 @@ impl InGame {
 	}
 
 	fn on_do_promote(&mut self, choice: logic::PieceKind) {
-		let player = self.current_player_letter();
+		let player = self.actionable_player_letter();
 		let response = self.gamestate.promote(choice);
 		let response_str = response_string(&response);
 		let mut bind = self.visual_board.bind_mut();
@@ -151,12 +151,12 @@ impl InGame {
 	}
 
 	fn update_which_action_can_be_done(&mut self) {
-		match self.gamestate.current_action() {
-			Action::Move { .. } => {
+		match &self.gamestate.current_action().kind {
+			ActionKind::Move { .. } => {
 				self.visual_board.bind_mut().set_can_move(true);
 				self.rules_list.bind_mut().set_can_reroll(false);
 			}
-			Action::Promote {
+			ActionKind::Promote {
 				id_to_promote: _,
 				pos_to_promote,
 				options,
@@ -167,21 +167,22 @@ impl InGame {
 					.bind_mut()
 					.start_promotion(*pos_to_promote, options);
 			}
-			Action::Reroll => {
+			ActionKind::Reroll => {
 				self.visual_board.bind_mut().set_can_move(false);
 				self.rules_list.bind_mut().set_can_reroll(true);
 
 				// normally, the counter just gets reset back to 0 when reaching its maximum,
 				// but it looks nicer if it first stays on the maximum, until you reroll something
-				let max_counter = self.gamestate.get_max_reroll_counter().to_string();
-				match self.gamestate.get_end_of_turn_color() {
-					Some(logic::PlayerColor::White) => {
-						self.white_reroll_counter.set_text(&max_counter);
+				if self.gamestate.is_at_end_of_turn_reroll() {
+					let max_counter = self.gamestate.get_max_reroll_counter().to_string();
+					match self.gamestate.get_current_turn_player() {
+						logic::PlayerColor::White => {
+							self.white_reroll_counter.set_text(&max_counter);
+						}
+						logic::PlayerColor::Black => {
+							self.black_reroll_counter.set_text(&max_counter);
+						}
 					}
-					Some(logic::PlayerColor::Black) => {
-						self.black_reroll_counter.set_text(&max_counter);
-					}
-					None => (),
 				}
 			}
 		}
@@ -200,7 +201,7 @@ impl InGame {
 				.get_reroll_counter(logic::PlayerColor::Black)
 				.to_string(),
 		);
-		match self.gamestate.current_player_color() {
+		match self.gamestate.get_current_turn_player() {
 			logic::PlayerColor::White => {
 				self.white_turn_panel
 					.set_theme(&load::<Theme>("uid://bhdvcjo5l6rb8"));
@@ -216,8 +217,8 @@ impl InGame {
 		}
 	}
 
-	fn current_player_letter(&self) -> char {
-		match self.gamestate.current_player_color() {
+	fn actionable_player_letter(&self) -> char {
+		match self.gamestate.get_actionable_player() {
 			logic::PlayerColor::White => 'w',
 			logic::PlayerColor::Black => 'b',
 		}

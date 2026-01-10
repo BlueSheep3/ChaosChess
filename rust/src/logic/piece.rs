@@ -1,4 +1,4 @@
-use super::rule::RuleSet;
+use super::{PlayerColor, rule::RuleSet};
 use godot::prelude::GodotConvert;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -96,5 +96,20 @@ impl Piece {
 			color,
 			has_moved,
 		})
+	}
+}
+
+impl PieceColor {
+	// This function has a very simple implementation, and it may seem
+	// unneccesary to have these 2 different types.
+	// The point is that we MAY want to add pieces that don't belong to
+	// any 1 specific player in the future, and this function makes it
+	// obvious where it is assumed that PlayerColor and PieceColor
+	// have a 1:1 correspondence.
+	pub fn into_player_color(self) -> PlayerColor {
+		match self {
+			Self::White => PlayerColor::White,
+			Self::Black => PlayerColor::Black,
+		}
 	}
 }

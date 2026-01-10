@@ -24,7 +24,7 @@ macro_rules! action_sequence {
 		$( gamestate.check_legality = $check_legal; )?
 		$(
 			loop {
-				assert_eq!(gamestate.current_player_color(), player_color!($player_color));
+				assert_eq!(gamestate.get_actionable_player(), player_color!($player_color));
 				let _response = action!(gamestate, $($action)*);
 				assert!(matches!(_response, response!($expected_response)));
 				break;
@@ -241,7 +241,7 @@ fn en_passant_trail_during_castle() {
 }
 
 #[test]
-fn swap_rule() {
+fn swap_rule_and_en_passant() {
 	action_sequence![
 		"r7/8/1p6/8/8/8/8/R7" 5 [TakingSwaps, EnPassantableStraights] 0;
 		w [move "a1a8"] new; // white rook swaps with black rook
@@ -559,7 +559,7 @@ fn long_game2() {
 		w [move "c5d4"] same;
 		w [force rule 0 EarlyPromote] new;
 		b [move "e4d4"] same;
-		b [promote Queen] new;
+		w [promote Queen] new; // white promotes here during black's turn
 		-> "8/!p3!k3/!Q1!q1!p3/3!p1!p2/8/1!P6/8/8";
 	];
 }

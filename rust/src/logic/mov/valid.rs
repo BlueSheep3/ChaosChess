@@ -29,9 +29,8 @@ pub fn try_valid_move(
 
 	let from_piece = board.pieces.get(mov.from)?.piece();
 
-	match (this_player, from_piece.color) {
-		(PlayerColor::White, PieceColor::White) | (PlayerColor::Black, PieceColor::Black) => (),
-		_ => return None,
+	if this_player != from_piece.color.into_player_color() {
+		return None;
 	}
 
 	let props = possible::get_move_properties(from_piece, mov, rules);

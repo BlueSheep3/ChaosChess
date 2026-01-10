@@ -78,7 +78,19 @@ impl WinState {
 }
 
 #[derive(Debug, Clone)]
-pub enum Action {
+pub struct Action {
+	pub player: PlayerColor,
+	pub kind: ActionKind,
+}
+
+impl Action {
+	pub fn new(player: PlayerColor, kind: ActionKind) -> Self {
+		Self { player, kind }
+	}
+}
+
+#[derive(Debug, Clone)]
+pub enum ActionKind {
 	Move {
 		#[allow(dead_code)]
 		added_on_turn_start: bool,
@@ -102,7 +114,7 @@ pub enum ActionResponse {
 
 impl GameState {
 	pub fn new(board: Board, max_reroll_counter: usize, rules: RuleSet, rng: ChaCha12Rng) -> Self {
-		let actions = get_new_turn_actions(&rules);
+		let actions = get_new_turn_actions(PlayerColor::White, &rules);
 		Self {
 			board,
 			actions,
@@ -133,7 +145,11 @@ impl GameState {
 		&self.rules
 	}
 
-	pub fn current_player_color(&self) -> PlayerColor {
+	pub fn get_actionable_player(&self) -> PlayerColor {
+		self.current_action().player
+	}
+
+	pub fn get_current_turn_player(&self) -> PlayerColor {
 		if self.turn_counter.is_multiple_of(2) {
 			PlayerColor::White
 		} else {
@@ -141,9 +157,8 @@ impl GameState {
 		}
 	}
 
-	pub fn get_end_of_turn_color(&self) -> Option<PlayerColor> {
+	pub fn is_at_end_of_turn_reroll(&self) -> bool {
 		self.has_added_reroll_this_turn
-			.then(|| self.current_player_color())
 	}
 
 	pub fn current_action(&self) -> &Action {
@@ -169,12 +184,15 @@ impl GameState {
 
 	// does not mutate self, if None is returned
 	pub fn try_move(&mut self, mov: Move) -> Option<ActionResponse> {
-		assert!(matches!(self.current_action(), Action::Move { .. }));
+		assert!(matches!(
+			self.current_action().kind,
+			ActionKind::Move { .. }
+		));
 
 		let (win_state, board) = mov::try_move(
 			self.board.clone(),
 			mov,
-			self.current_player_color(),
+			self.get_actionable_player(),
 			&self.rules,
 			self.check_legality,
 		)?;
@@ -183,10 +201,15 @@ impl GameState {
 		self.actions.remove(0);
 
 		let mut promote_actions = mov::find_all_promotable_pieces(&self.board, &self.rules)
-			.map(|p| Action::Promote {
-				id_to_promote: p.id(),
-				pos_to_promote: p.pos(),
-				options: get_promotion_options(&self.rules),
+			.map(|p| {
+				Action::new(
+					p.piece().color.into_player_color(),
+					ActionKind::Promote {
+						id_to_promote: p.id(),
+						pos_to_promote: p.pos(),
+						options: get_promotion_options(&self.rules),
+					},
+				)
 			})
 			.collect::<Vec<_>>();
 		promote_actions.append(&mut self.actions);
@@ -196,10 +219,13 @@ impl GameState {
 	}
 
 	pub fn promote(&mut self, promotion_choice: PieceKind) -> ActionResponse {
-		let Action::Promote {
-			id_to_promote,
-			pos_to_promote: _,
-			options,
+		let Action {
+			player: _,
+			kind: ActionKind::Promote {
+				id_to_promote,
+				pos_to_promote: _,
+				options,
+			},
 		} = self.current_action()
 		else {
 			panic!("tried to promote while the current action was not Promote");
@@ -218,7 +244,7 @@ impl GameState {
 	}
 
 	pub fn reroll_rule(&mut self, index: usize) -> ActionResponse {
-		assert!(matches!(self.current_action(), Action::Reroll));
+		assert!(matches!(self.current_action().kind, ActionKind::Reroll));
 		self.rules.reroll_rule(index, &mut self.rng);
 		self.actions.remove(0);
 		self.on_action_finished()
@@ -227,7 +253,7 @@ impl GameState {
 	// this is used in tests, but the dead_code warning still shows up
 	#[allow(dead_code)]
 	pub fn force_rule(&mut self, index: usize, rule: Rule) -> ActionResponse {
-		assert!(matches!(self.current_action(), Action::Reroll));
+		assert!(matches!(self.current_action().kind, ActionKind::Reroll));
 		self.rules.vec[index] = rule;
 		self.actions.remove(0);
 		self.on_action_finished()
@@ -243,14 +269,17 @@ impl GameState {
 				&& !self.has_added_reroll_this_turn
 				&& self.rules.count() != 0
 			{
-				self.actions.push(Action::Reroll);
+				self.actions.push(Action::new(
+					self.get_current_turn_player(),
+					ActionKind::Reroll,
+				));
 				self.has_added_reroll_this_turn = true;
 				return ActionResponse::SameTurn;
 			}
 
 			self.board.move_future_links_to_active();
 			self.turn_counter += 1;
-			self.actions = get_new_turn_actions(&self.rules);
+			self.actions = get_new_turn_actions(self.get_current_turn_player(), &self.rules);
 			self.has_added_reroll_this_turn = false;
 
 			ActionResponse::NewTurn
@@ -260,11 +289,14 @@ impl GameState {
 	}
 }
 
-fn get_new_turn_actions(_rules: &RuleSet) -> Vec<Action> {
-	vec![Action::Move {
-		added_on_turn_start: true,
-		// optional: false,
-	}]
+fn get_new_turn_actions(current_turn: PlayerColor, _rules: &RuleSet) -> Vec<Action> {
+	vec![Action::new(
+		current_turn,
+		ActionKind::Move {
+			added_on_turn_start: true,
+			// optional: false,
+		},
+	)]
 }
 
 fn get_promotion_options(_rules: &RuleSet) -> Vec<PieceKind> {
