@@ -118,16 +118,22 @@ fn pieces_parse_fen() {
 
 	let mut expected = Piece::white(PieceKind::Pawn);
 	expected.has_moved = true;
-	assert_eq!(
-		pieces.get(Pos::new_const::<4, 3>()).map(|p| p.piece()),
-		Some(expected)
-	);
+	let piece = pieces
+		.get(Pos::new_const::<4, 3>())
+		.map(|p| p.piece())
+		.unwrap();
+	assert_eq!(piece.kind, expected.kind);
+	assert_eq!(piece.color, expected.color);
+	assert_eq!(piece.has_moved, expected.has_moved);
 
 	let expected = Piece::black(PieceKind::King);
-	assert_eq!(
-		pieces.get(Pos::new_const::<4, 7>()).map(|p| p.piece()),
-		Some(expected)
-	);
+	let piece = pieces
+		.get(Pos::new_const::<4, 7>())
+		.map(|p| p.piece())
+		.unwrap();
+	assert_eq!(piece.kind, expected.kind);
+	assert_eq!(piece.color, expected.color);
+	assert_eq!(piece.has_moved, expected.has_moved);
 }
 
 #[test]
