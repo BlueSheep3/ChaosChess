@@ -21,6 +21,9 @@ pub struct Piece {
 impl INode2D for Piece {
 	fn ready(&mut self) {
 		self.sprite.set_texture(&load_piece_texture(self.piece));
+		if !self.piece.visible {
+			self.sprite.set_self_modulate(Color::TRANSPARENT_WHITE);
+		}
 	}
 }
 

@@ -102,6 +102,7 @@ to the precise definitions of the terminology.
 - [x] swap bishop and rook moves
 - [ ] if a piece can not attack anything after a move, that piece can move again
       (exact details need to be worked out, due to move repitition and stalemates)
+- [x] when moving a piece, it's visibility toggles
 
 
 

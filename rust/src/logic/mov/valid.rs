@@ -119,9 +119,15 @@ pub fn try_valid_regular_move(
 				board.pieces.swap(mov.from, mov.to);
 				if let Some(mut from_inst) = board.pieces.get_mut(mov.from) {
 					from_inst.piece_mut().has_moved = true;
+					if rules.has(Rule::MovingTogglesVisibility) {
+						from_inst.piece_mut().visible ^= true;
+					}
 				}
 				if let Some(mut to_inst) = board.pieces.get_mut(mov.to) {
 					to_inst.piece_mut().has_moved = true;
+					if rules.has(Rule::MovingTogglesVisibility) {
+						to_inst.piece_mut().visible ^= true;
+					}
 				}
 				if board.pieces.by_id(from_id).is_some() {
 					link_regular_move(&mut board, mov, from_piece, from_id, rules);
@@ -262,6 +268,9 @@ fn maybe_relocate_and_link_regular_move(board: &mut Board, mov: Move, rules: &Ru
 		"kill should guarantee that mov.to is empty"
 	);
 	from_inst.piece_mut().has_moved = true;
+	if rules.has(Rule::MovingTogglesVisibility) {
+		from_inst.piece_mut().visible ^= true;
+	}
 
 	let piece = *from_inst.piece();
 	let id = from_inst.id();

@@ -154,4 +154,8 @@ rules! {
 		13, TakingSwaps, "Taking Swaps Pieces",
 		"Every direct take instead just swaps the 2 pieces involved.", "",
 	];
+	[
+		14, MovingTogglesVisibility, "Moving toggles visibility",
+		"When moving a piece it swaps between being visible and invisible", "",
+	];
 }

@@ -136,6 +136,7 @@ impl Board {
 		for mut child in self.promoting_piece_parent.get_children().iter_shared() {
 			child.queue_free();
 		}
+		self.pieces.clear();
 
 		for piece in self.board_state.pieces.unordered_inst_iter() {
 			let mut piece_node = Piece::spawn(piece.piece());

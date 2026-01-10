@@ -1,11 +1,12 @@
 use super::{PlayerColor, rule::RuleSet};
 use godot::prelude::GodotConvert;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy)]
 pub struct Piece {
 	pub kind: PieceKind,
 	pub color: PieceColor,
 	pub has_moved: bool,
+	pub visible: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, GodotConvert)]
@@ -39,6 +40,7 @@ impl Piece {
 			kind,
 			color: PieceColor::White,
 			has_moved: false,
+			visible: true,
 		}
 	}
 
@@ -47,6 +49,7 @@ impl Piece {
 			kind,
 			color: PieceColor::Black,
 			has_moved: false,
+			visible: true,
 		}
 	}
 
@@ -88,6 +91,7 @@ impl Piece {
 			kind,
 			color,
 			has_moved,
+			visible: true,
 		})
 	}
 }
@@ -95,12 +99,12 @@ impl Piece {
 impl PieceKind {
 	pub const fn to_uppercase_fen_char(self) -> char {
 		match self {
-			PieceKind::Pawn => 'P',
-			PieceKind::Knight => 'N',
-			PieceKind::Bishop => 'B',
-			PieceKind::Rook => 'R',
-			PieceKind::Queen => 'Q',
-			PieceKind::King => 'K',
+			Self::Pawn => 'P',
+			Self::Knight => 'N',
+			Self::Bishop => 'B',
+			Self::Rook => 'R',
+			Self::Queen => 'Q',
+			Self::King => 'K',
 		}
 	}
 }
