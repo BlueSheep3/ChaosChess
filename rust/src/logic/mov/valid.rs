@@ -3,7 +3,7 @@ use super::{
 	possible::{self, MoveProp, TakingType},
 };
 use crate::logic::{
-	PlayerColor, Rule, WinState,
+	BOARD_LEN, PlayerColor, Rule, WinState,
 	board::{Board, PieceInst},
 	mov::Move,
 	piece::{Piece, PieceColor, PieceKind, PieceValue},
@@ -89,9 +89,15 @@ pub fn try_valid_regular_move(
 		return None;
 	}
 
+	// TODO this might make more sense to combine into the DO IMMEDIATE MOVE section,
+	// because this separation is pretty arbitrary
 	match taking_type {
-		TakingType::Take { can_en_passant } => {
-			if !move_can_be_take(&board, mov, from_piece, can_en_passant, rules) {
+		TakingType::Take { can_en_passant: _ } => {
+			// you need to make sure that the immediate take works,
+			// but linked takes will be checked inside the loop for those kills
+			if let Some(p) = board.pieces.get(mov.to)
+				&& !is_piece_takable(from_piece, p.piece(), rules)
+			{
 				return None;
 			}
 		}
@@ -165,29 +171,50 @@ pub fn try_valid_regular_move(
 
 	if let TakingType::Take { can_en_passant } = taking_type {
 		for link in board.get_active_links_at(mov.to).collect::<Vec<_>>() {
-			let Some(linked_piece) = board.pieces.by_id(link.id) else {
+			if link.is_en_passant && !can_en_passant {
 				continue;
-			};
+			}
 			// This uses from_piece, which describes what the piece looked like at the
 			// start of the move. However it might have changed during this process, due
 			// to the kill_piece calls. The piece might have dissapeared during that time
 			// as well though, which would stop all future en passant attempts, which i
 			// think is a weirder and more common side effect, which this avoids.
-			if !is_piece_takable(from_piece, linked_piece.piece(), rules) {
-				continue;
-			}
-			if link.is_en_passant && !can_en_passant {
-				continue;
-			}
-
 			if let Some((new_board, new_win_state)) =
-				kill_piece(board.clone(), from_id, link.id, rules)
+				try_linked_kill(board.clone(), from_piece, from_id, link.id, rules)
 			{
 				board = new_board;
 				win_state = win_state.or(new_win_state);
 				is_valid_take = true;
 			}
 		}
+
+		// killing at mirrored positions behaves a lot like linked positions
+		macro_rules! mirrored_takes {
+			($rule:expr, $x:expr, $y:expr $(,)?) => {
+				if rules.has($rule) {
+					let mirrored = Pos::from_u8($x, $y).unwrap();
+					if let Some(target) = board.pieces.get(mirrored)
+						&& let Some((new_board, new_win_state)) =
+							try_linked_kill(board.clone(), from_piece, from_id, target.id(), rules)
+					{
+						println!("took mirrored pos: {mirrored}");
+						board = new_board;
+						win_state = win_state.or(new_win_state);
+						is_valid_take = true;
+					}
+				}
+			};
+		}
+		mirrored_takes!(
+			Rule::RankMirroredTakes,
+			mov.to.x(),
+			BOARD_LEN as u8 - mov.to.y() - 1,
+		);
+		mirrored_takes!(
+			Rule::FileMirroredTakes,
+			BOARD_LEN as u8 - mov.to.x() - 1,
+			mov.to.y(),
+		);
 	}
 
 	if matches!(taking_type, TakingType::Take { .. }) && !is_valid_take {
@@ -300,23 +327,28 @@ fn link_regular_move(board: &mut Board, mov: Move, piece: Piece, id: usize, rule
 	}
 }
 
-fn move_can_be_take(
-	board: &Board,
-	mov: Move,
-	from_piece: Piece,
-	can_en_passant: bool,
+fn try_linked_kill(
+	board: Board,
+	attacker: Piece,
+	attacker_id: usize,
+	target_id: usize,
 	rules: &RuleSet,
-) -> bool {
-	match board.pieces.get(mov.to) {
-		None => board.get_active_existing_links_at(mov.to).any(|(p, ep)| {
-			(!ep || can_en_passant) && is_piece_takable(from_piece, p.piece(), rules)
-		}),
-		Some(p) => is_piece_takable(from_piece, p.piece(), rules),
+) -> Option<(Board, WinState)> {
+	let target_piece = board.pieces.by_id(target_id)?;
+
+	if !is_piece_takable(attacker, target_piece.piece(), rules) {
+		return None;
+	}
+
+	if let Some((b, w)) = kill_piece(board.clone(), attacker_id, target_id, rules) {
+		Some((b, w))
+	} else {
+		None
 	}
 }
 
 fn is_piece_takable(attacker: Piece, victim: Piece, rules: &RuleSet) -> bool {
-	attacker.color != victim.color
+	(attacker.color != victim.color || rules.has(Rule::TakingOwnPieces))
 		&& (!rules.has(Rule::NoTakeSameValue)
 			|| attacker.get_value(rules) != victim.get_value(rules))
 }
@@ -351,6 +383,9 @@ fn kill_piece(
 	if let Some(attacker) = board.pieces.by_id(attacker_id) {
 		let [a, v] = [attacker.piece(), victim.piece()];
 		if rules.has(Rule::LethalTakeHigherValue) && a.get_value(rules) < v.get_value(rules) {
+			attacker_should_die = true;
+		}
+		if rules.has(Rule::LethalTakeLowerValue) && a.get_value(rules) > v.get_value(rules) {
 			attacker_should_die = true;
 		}
 	}

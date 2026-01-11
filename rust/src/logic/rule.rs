@@ -139,23 +139,39 @@ rules! {
 		"If you take a piece with higher value, your piece dies.", "",
 	];
 	[
-		10, NoMoveWithPieceInFront, "Intimidation",
+		10, LethalTakeLowerValue, "Punching up",
+		"If you take a piece with lower value, your piece dies.", "",
+	];
+	[
+		11, NoMoveWithPieceInFront, "Intimidation",
 		"Pieces with another piece in front of them can't move.", "",
 	];
 	[
-		11, BishopOneCardinal, "Slighlty cardinal Bishops",
+		12, BishopOneCardinal, "Slighlty cardinal Bishops",
 		"Bishops can move one space cardinally.", "",
 	];
 	[
-		12, TeleportingKnight, "Teleporting Knight",
+		13, TeleportingKnight, "Teleporting Knight",
 		"Knights can teleport anywhere, but can't take.", "",
 	];
 	[
-		13, TakingSwaps, "Taking Swaps Pieces",
+		14, TakingSwaps, "Taking Swaps Pieces",
 		"Every direct take instead just swaps the 2 pieces involved.", "",
 	];
 	[
-		14, MovingTogglesVisibility, "Moving toggles visibility",
-		"When moving a piece it swaps between being visible and invisible", "",
+		15, MovingTogglesVisibility, "Moving toggles visibility",
+		"When moving a piece it swaps between being visible and invisible.", "",
+	];
+	[
+		16, TakingOwnPieces, "Cannibalism",
+		"You can take your own pieces.", "",
+	];
+	[
+		17, RankMirroredTakes, "Mirrored Ranks",
+		"When taking, the piece on the mirrored rank will also be killed.", "",
+	];
+	[
+		18, FileMirroredTakes, "Mirrored Files",
+		"When taking, the piece on the mirrored file will also be killed.", "",
 	];
 }

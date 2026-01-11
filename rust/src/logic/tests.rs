@@ -302,6 +302,44 @@ fn intimidated_castle() {
 	];
 }
 
+#[test]
+fn double_mirrored() {
+	action_sequence![
+		"r6r/8/8/8/8/8/1B6/r6r" 5 [RankMirroredTakes, FileMirroredTakes] 0;
+		w [move "b2a1"] new;
+		// the rook in the top right does not get killed,
+		// because the mirrored takes don't also get mirrored
+		-> "7r/8/8/8/8/8/8/!B7";
+	];
+}
+
+#[test]
+fn mirrored_pawn_take() {
+	action_sequence![
+		"7p/Q7/Q7/8/8/8/8/1P6" 5 [RankMirroredTakes, TakingOwnPieces] 0;
+		w [move "b1a2"] new; // pawn takes queen mirrored without anything being at a2
+		-> "7p/8/Q7/8/8/8/!P7/8";
+		b [move "h8h7"] new;
+		w [move "a2a3"] new; // a walk should not take anything
+		-> "8/7!p/Q7/8/8/!P7/8/8";
+	];
+}
+
+#[test]
+fn mirrored_punching_down() {
+	// TODO decide whether the pawn should die here
+	// the rule says "when taking a piece ..." and a mirror take doesn't really take
+	// it, it just gets killed, so the pawn shouldn't be killed here.
+	// if you want it to die here, you can either reword the rule, or decide that
+	// a mirror take is an actual take.
+	// (it's unclear right now whether it is an actual take)
+	action_sequence![
+		"8/q7/8/8/8/8/8/1P6" 5 [RankMirroredTakes, LethalTakeHigherValue] 0;
+		w [move "b1a2"] new; // should the pawn die due to this take?
+		-> "8/8/8/8/8/8/8/8";
+	];
+}
+
 // ##############
 // # LONG TESTS #
 // ##############
@@ -585,5 +623,213 @@ fn long_game2() {
 		b [move "e4d4"] same;
 		w [promote Queen] new; // white promotes here during black's turn
 		-> "8/!p3!k3/!Q1!q1!p3/3!p1!p2/8/1!P6/8/8";
+	];
+}
+
+#[test]
+#[allow(unreachable_code)]
+fn long_game3() {
+	action_sequence![
+		standard 5 [BackwardsPawns, NoTakeSameValue, KingCantTake] 0x52cac746643f66df;
+		w [move "e2e4"] new;
+		b [move "e7e5"] new;
+		w [move "g1f3"] new;
+		b [move "d7d6"] same;
+		b [force rule 2 TeleportingKnight] new;
+		w [move "d2d4"] new;
+		b [illegal move "e5d4"] new;
+		b [move "b8b5"] new;
+		w [move "c2c4"] new;
+		b [move "b5f4"] new;
+		w [illegal move "b1e8"] new;
+		w [move "b1g4"] same;
+		w [force rule 2 RankMirroredTakes] new;
+		b [move "g8f6"] new;
+		w [move "c1e3"] new;
+		b [move "c8e6"] new;
+		w [move "d1a4"] new;
+		b [move "c7c6"] same;
+		b [force rule 0 EarlyPromote] new;
+		w [move "a1d1"] new;
+		b [move "f4g2"] new;
+		w [illegal move "f1g2"] new;
+		w [illegal move "f1g2"] new;
+		w [illegal move "f1g2"] new;
+		w [illegal move "f1g2"] new;
+		w [move "e1d2"] new;
+		b [move "e6d7"] new;
+		-> "r3kb1r/pp1!b1ppp/2!p!p1!n2/4!p3/!Q1!P!P!P1!N1/4!B!N2/PP3P!nP/3!R1B1R";
+	];
+}
+
+#[test]
+#[allow(unreachable_code)]
+fn long_game4() {
+	action_sequence![
+		standard 5 [LethalTakeHigherValue, KingCastleWithAnything, ImmortalPawns] 0xa435778b7b79e4a2;
+		w [move "e2e4"] new;
+		b [move "d7d5"] new;
+		w [illegal move "e4d5"] new;
+		w [move "d2d4"] new;
+		b [move "c7c5"] same;
+		b [force rule 2 BackwardsPawns] new;
+		w [move "d4c5"] new;
+		b [move "d5e4"] new;
+		w [move "f1b5"] new;
+		b [move "b8c6"] new;
+		w [move "d1d8"] same;
+		w [force rule 2 EnPassantableStraights] new;
+		b [move "e8d8"] new;
+		w [move "b1c3"] new;
+		b [move "d8f8"] new;
+		w [move "e1g1"] new;
+		b [move "c6d4"] same;
+		b [force rule 0 NoTakeSameValue] new;
+		w [move "b5e2"] new;
+		b [illegal move "c8e5"] new;
+		b [move "c8f5"] new;
+		w [move "c3e4"] new;
+		b [move "d4c2"] new;
+		w [move "a1b1"] same;
+		w [force rule 2 KingCantTake] new;
+		b [move "e8b5"] new;
+		w [move "b2b4"] new;
+		b [move "a8d8"] new;
+		w [move "f1e3"] new;
+		b [move "g8f6"] same;
+		b [force rule 1 BackwardsPawns] new;
+		w [move "b4b3"] new;
+		b [move "c2a3"] new;
+		w [move "b1b2"] new;
+		b [move "b5d3"] new;
+		w [move "c5c4"] same;
+		w [force rule 2 NoMoveWithPieceInFront] new;
+		b [move "d3b1"] new;
+		w [illegal move "a2b1"] new;
+		w [illegal move "b2b1"] new;
+		-> "3!r1!k1r/pp2pppp/5!n2/5!b2/2!P1!N3/!n!P2!N3/P!R2!BPPP/1!bB3!KR";
+		w [move "e4g5"] new;
+		b [move "g7g6"] new;
+		w [illegal move "g5h7"] new;
+		w [move "b3b4"] new;
+		b [illegal move "a3c4"] new;
+		b [illegal move "f6h7"] new;
+		b [move "b1e4"] same;
+		b [force rule 1 SwapRBMoves] new;
+		w [move "f2f4"] new;
+		b [move "h7h6"] new;
+		w [move "h2h4"] new;
+		b [move "d8b6"] new;
+		w [move "b2a3"] same;
+		w [force rule 1 MovingTogglesVisibility] new;
+		b [move "b6b4"] new;
+		w [move "a3a7"] new;
+		b [move "b4c4"] new;
+		w [move "a7a8"] new;
+		b [illegal move "f8g7"] new;
+		b [move "c4c8"] same;
+		b [force rule 2 KingCastleWithAnything] new;
+		w [illegal move "a8f8"] new;
+		w [move "c1a3"] new;
+		b [move "b7b5"] new;
+		w [move "g5f3"] new;
+		b [move "e4a8"] new;
+		w [move "e2b5"] same;
+		w [force rule 1 NoMoveBack] new;
+		b [move "c8c1"] new;
+		w [move "g1f2"] new;
+		b [move "f6e4"] new;
+		w [move "f2e2"] new;
+		b [move "e4g3"] same;
+		b [force rule 2 KingCantTake] new;
+		w [move "e2d2"] new;
+		b [move "g3h1"] new;
+		w [move "f3e5"] new;
+		b [move "f8g7"] new;
+		w [move "g2g4"] same;
+		w [force rule 0 LethalTakeHigherValue] new;
+		b [move "h8d8"] new;
+		w [move "d2c3"] new;
+		b [move "f7f6"] new;
+		w [move "g4f5"] new;
+		b [move "f6e5"] same;
+		b [force rule 1 BishopOneCardinal] new;
+		w [move "a3c1"] new;
+		b [move "d8d3"] new;
+		w [move "b5d3"] new;
+		b [move "e7e5"] new;
+		w [move "f4e5"] same;
+		w [force rule 1 RankMirroredTakes] new;
+		b [move "g7h7"] new;
+		w [move "e5e6"] new;
+		b [move "h1f2"] new;
+		w [move "e6f7"] new;
+		-> "?!b7/7!k/6!p!p/8/7!P/2!K1!N3/P7/8";
+		b [move "g6g5"] same;
+		b [force rule 2 LethalTakeLowerValue] new;
+		w [move "c3d3"] new;
+		b [move "g5h4"] new;
+		w [move "e3f1"] new;
+		b [move "h7g7"] new;
+		w [move "a2a4"] same;
+		w [force rule 0 MovingTogglesVisibility] new;
+		b [move "g7f6"] new;
+		w [move "f1d2"] new;
+		b [move "f6g5"] new;
+		w [move "a4a5"] new;
+		b [move "g5g4"] same;
+		b [force rule 0 TakingSwaps] new;
+		w [move "d2b3"] new;
+		-> "?!b7/8/7!p/?!P7/6?!k!p/1?!N1!K4/8/8";
+		b [move "h4h3"] new;
+		w [move "a5a6"] new;
+		b [move "h3h2"] new;
+		w [move "b3a1"] same;
+		w [force rule 1 FileMirroredTakes] new;
+		-> "8/8/?!P6!p/8/6?!k1/3!K4/7!p/?!N7";
+		b [move "h2h1"] same;
+		// in the original game, the knight at a1 got killed here,
+		// but this has since been fixed, and these FENs were adjusted
+		-> "8/8/?!P6!p/8/6?!k1/3!K4/8/?!N6!p";
+		b [promote Queen] new;
+		w [move "a6a7"] new;
+		b [move "h6h5"] new;
+		w [move "a7a8"] same;
+		w [promote Queen] new;
+		b [move "h1a8"] same;
+		b [force rule 1 RankMirroredTakes] new;
+		w [move "h1g1"] new;
+		b [move "a8g8"] new;
+		w [move "d3e4"] new;
+		b [move "g8d8"] new;
+		w [move "e4e5"] same;
+		w [force rule 2 NoMoveBack] new;
+		b [move "d8d6"] new;
+		w [move "e5d6"] new;
+		b [move "e5d4"] new;
+		w [move "d6e7"] new;
+		b [move "d4e4"] same;
+		b [force rule 0 EnPassantableStraights] new;
+		w [move "e7f7"] new;
+		b [move "e4c2"] new;
+		w [move "f7f8"] new;
+		b [move "c2c1"] new;
+		w [move "f8g8"] same;
+		w [force rule 1 NoMoveWithPieceInFront] new;
+		b [move "h5h4"] new;
+		w [move "g8f8"] new;
+		b [move "h4h3"] new;
+		w [move "f8g8"] new;
+		b [move "h3h2"] same;
+		b [force rule 2 NoTakeSameValue] new;
+		w [move "g8g7"] new;
+		b [move "h2h1"] same;
+		b [promote Queen] new;
+		w [move "g7f6"] new;
+		b [move "h1f3"] new;
+		w [move "f6g5"] same;
+		w [force rule 2 MovingTogglesVisibility] new;
+		b [move "g4g5"] new;
+		-> "8/8/8/6!k1/8/5!q2/8/?!N1!q5";
 	];
 }

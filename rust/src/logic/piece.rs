@@ -72,7 +72,7 @@ impl Piece {
 		}
 	}
 
-	pub const fn from_fen_char(c: char, has_moved: bool) -> Option<Self> {
+	pub const fn from_fen_char(c: char, has_moved: bool, visible: bool) -> Option<Self> {
 		let kind = match c.to_ascii_lowercase() {
 			'p' => PieceKind::Pawn,
 			'n' => PieceKind::Knight,
@@ -91,7 +91,7 @@ impl Piece {
 			kind,
 			color,
 			has_moved,
-			visible: true,
+			visible,
 		})
 	}
 }

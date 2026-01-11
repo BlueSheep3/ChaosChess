@@ -61,16 +61,6 @@ impl Board {
 			.filter(move |ep| ep.pos == pos)
 	}
 
-	pub fn get_active_existing_links_at(
-		&self,
-		pos: Pos,
-	) -> impl Iterator<Item = (PieceInst<'_>, bool)> {
-		self.active_links
-			.iter()
-			.filter(move |link| link.pos == pos)
-			.flat_map(|link| Some((self.pieces.by_id(link.id)?, link.is_en_passant)))
-	}
-
 	pub fn push_future_link(&mut self, pos: Pos, id: usize, is_en_passant: bool) {
 		self.future_links.push(LinkedPos {
 			pos,
@@ -281,6 +271,9 @@ impl Pieces {
 							output += &empty_counter.to_string();
 							empty_counter = 0;
 						}
+						if !p.piece().visible {
+							output.push('?');
+						}
 						if p.piece().has_moved {
 							output.push('!');
 						}
@@ -304,21 +297,28 @@ impl Pieces {
 		let ranks = fen.trim().split('/');
 		for (y, rank) in ranks.enumerate() {
 			let mut next_has_moved = false;
+			let mut next_is_invisible = false;
 			let mut x: usize = 0;
 			for c in rank.chars() {
 				if c == '!' {
 					if next_has_moved {
-						return Err(FenParseError::MisplacedHasMoved);
+						return Err(FenParseError::MisplacedModifier);
 					}
 					next_has_moved = true;
+				} else if c == '?' {
+					if next_is_invisible {
+						return Err(FenParseError::MisplacedModifier);
+					}
+					next_is_invisible = true;
 				} else if let Some(n) = c.to_digit(10) {
-					if next_has_moved {
-						return Err(FenParseError::MisplacedHasMoved);
+					if next_has_moved || next_is_invisible {
+						return Err(FenParseError::MisplacedModifier);
 					}
 					// TODO make this work when this number is multiple digits long
 					x = x.saturating_add(n as usize);
 				} else {
-					let Some(piece) = Piece::from_fen_char(c, next_has_moved) else {
+					let Some(piece) = Piece::from_fen_char(c, next_has_moved, !next_is_invisible)
+					else {
 						return Err(FenParseError::UknownChar(c));
 					};
 					let Some(pos) = Pos::from_usize(x, BOARD_LEN - y - 1) else {
@@ -327,10 +327,11 @@ impl Pieces {
 					pieces.add_piece(pos, piece).unwrap();
 					x = x.saturating_add(1);
 					next_has_moved = false;
+					next_is_invisible = false;
 				}
 			}
-			if next_has_moved {
-				return Err(FenParseError::MisplacedHasMoved);
+			if next_has_moved || next_is_invisible {
+				return Err(FenParseError::MisplacedModifier);
 			}
 		}
 		Ok(pieces)
@@ -343,8 +344,8 @@ pub enum FenParseError {
 	#[error("tried to place a piece out of bounds: x = {}, y = {}", .0, .1)]
 	OutOfBoundsPiecePlacement(usize, usize),
 
-	#[error("misplaced '!' character")]
-	MisplacedHasMoved,
+	#[error("misplaced modifier character")]
+	MisplacedModifier,
 
 	#[error("don't know what the character '{}' means", .0)]
 	UknownChar(char),

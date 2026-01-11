@@ -40,9 +40,9 @@ to the precise definitions of the terminology.
 - [ ] pieces can't move to lonely spaces
 - [ ] taking rerolls a rule of the takers choice
 - [ ] taking rerolls a rule of the victims choice
-- [ ] taking a piece of lower value means your piece dies
+- [x] taking a piece of lower value means your piece dies
 - [x] taking a piece of higher value means your piece dies
-- [ ] you can take your own pieces
+- [x] you can take your own pieces
 - [ ] all pieces can move and take to the center 4 squares
 - [ ] queen is like a king having to move out of check
 - [x] any piece without another piece in front of it can't move
@@ -103,6 +103,9 @@ to the precise definitions of the terminology.
 - [ ] if a piece can not attack anything after a move, that piece can move again
       (exact details need to be worked out, due to move repitition and stalemates)
 - [x] when moving a piece, it's visibility toggles
+- [ ] pawn value is equal to its rank and pawns also get the moves of pieces with that rank
+- [x] takes are mirrored along ranks
+- [x] takes are mirrored along files
 
 
 

@@ -63,8 +63,10 @@ pub struct PromotionPreviewPiece {
 }
 
 impl PromotionPreviewPiece {
-	pub fn spawn(piece: logic::Piece) -> Gd<Self> {
+	pub fn spawn(mut piece: logic::Piece) -> Gd<Self> {
 		let mut node = crate::spawn::<Self>("uid://cdysve806p3lm");
+		// force this piece to be visible, so the selection can be made
+		piece.visible = true;
 		node.bind_mut().piece.bind_mut().piece = piece;
 		node
 	}
