@@ -79,7 +79,7 @@ impl IControl for InGame {
 
 		let rules = &self.gamestate.rules().vec;
 		let max_reroll = self.gamestate.get_max_reroll_counter();
-		godot_print!("standard {max_reroll} {rules:?} 0x{seed:016x};");
+		godot_print!("(STANDARD, {max_reroll}, 0x{seed:016x}, true),\n&{rules:?},\nBox::new([");
 	}
 
 	fn input(&mut self, event: Gd<InputEvent>) {
@@ -87,7 +87,7 @@ impl IControl for InGame {
 			key @ InputEventKey => {
 				if key.is_pressed() && key.get_keycode() == Key::F {
 					let fen = self.gamestate.board().pieces.to_fen();
-					godot_print!("-> \"{fen}\";");
+					godot_print!("F(\"{fen}\"),");
 				}
 			},
 		}
@@ -118,12 +118,12 @@ impl InGame {
 					.perform_action(PastAction::Move(mov, piece_kind.unwrap()));
 				self.handle_action_response(response);
 
-				godot_print!("{player} [move \"{mov}\"] {response_str};");
+				godot_print!("A({player}, Mov(\"{mov}\"), {response_str}),");
 			}
 			None => {
 				self.visual_board.bind_mut().redraw();
 
-				godot_print!("{player} [illegal move \"{mov}\"] new;");
+				godot_print!("A({player}, IllegalMov(\"{mov}\"), New),");
 			}
 		}
 	}
@@ -148,7 +148,7 @@ impl InGame {
 			.update_rule(index, self.gamestate.rules().vec[index]);
 
 		let rule = self.gamestate.rules().vec[index];
-		godot_print!("{player} [force rule {index} {rule:?}] {response_str};");
+		godot_print!("A({player}, ForceRule({index}, {rule:?}), {response_str}),");
 	}
 
 	fn on_do_promote(&mut self, choice: logic::PieceKind, pos: logic::Pos) {
@@ -166,7 +166,7 @@ impl InGame {
 			.perform_action(PastAction::Promote { pos, choice });
 		self.handle_action_response(response);
 
-		godot_print!("{player} [promote {choice:?}] {response_str};");
+		godot_print!("A({player}, Promote({choice:?}), {response_str}),");
 	}
 
 	fn handle_action_response(&mut self, response: ActionResponse) {
@@ -247,17 +247,17 @@ impl InGame {
 
 	fn actionable_player_letter(&self) -> char {
 		match self.gamestate.get_actionable_player() {
-			logic::PlayerColor::White => 'w',
-			logic::PlayerColor::Black => 'b',
+			logic::PlayerColor::White => 'W',
+			logic::PlayerColor::Black => 'B',
 		}
 	}
 }
 
 fn response_string(response: &ActionResponse) -> &'static str {
 	match response {
-		ActionResponse::SameTurn => "same",
-		ActionResponse::NewTurn => "new",
-		ActionResponse::GameEnd { .. } => "end",
+		ActionResponse::SameTurn => "Same",
+		ActionResponse::NewTurn => "New",
+		ActionResponse::GameEnd { .. } => "End",
 	}
 }
 

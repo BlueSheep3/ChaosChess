@@ -89,25 +89,6 @@ pub fn try_valid_regular_move(
 		return None;
 	}
 
-	// TODO this might make more sense to combine into the DO IMMEDIATE MOVE section,
-	// because this separation is pretty arbitrary
-	match taking_type {
-		TakingType::Take { can_en_passant: _ } => {
-			// you need to make sure that the immediate take works,
-			// but linked takes will be checked inside the loop for those kills
-			if let Some(p) = board.pieces.get(mov.to)
-				&& !is_piece_takable(from_piece, p.piece(), rules)
-			{
-				return None;
-			}
-		}
-		TakingType::Walk => {
-			if board.pieces.get(mov.to).is_some() {
-				return None;
-			}
-		}
-	}
-
 	// #####################
 	// # DO IMMEDIATE MOVE #
 	// #####################
@@ -117,24 +98,20 @@ pub fn try_valid_regular_move(
 
 	match taking_type {
 		TakingType::Take { can_en_passant: _ } => {
+			// you need to make sure that the immediate take works,
+			// but linked takes will be checked inside the loop for those kills
+			if let Some(p) = board.pieces.get(mov.to)
+				&& !is_piece_takable(from_piece, p.piece(), rules)
+			{
+				return None;
+			}
+
 			if rules.has(Rule::TakingSwaps) {
 				// doing a swap via this rule still counts as a take,
 				// even though you didnt actually kill any piece
 				is_valid_take = true;
 
-				board.pieces.swap(mov.from, mov.to);
-				if let Some(mut from_inst) = board.pieces.get_mut(mov.from) {
-					from_inst.piece_mut().has_moved = true;
-					if rules.has(Rule::MovingTogglesVisibility) {
-						from_inst.piece_mut().visible ^= true;
-					}
-				}
-				if let Some(mut to_inst) = board.pieces.get_mut(mov.to) {
-					to_inst.piece_mut().has_moved = true;
-					if rules.has(Rule::MovingTogglesVisibility) {
-						to_inst.piece_mut().visible ^= true;
-					}
-				}
+				do_swap_relocation(&mut board, mov, rules);
 				if board.pieces.by_id(from_id).is_some() {
 					link_regular_move(&mut board, mov, from_piece, from_id, rules);
 				}
@@ -156,6 +133,9 @@ pub fn try_valid_regular_move(
 			}
 		}
 		TakingType::Walk => {
+			if board.pieces.get(mov.to).is_some() {
+				return None;
+			}
 			maybe_relocate_and_link_regular_move(&mut board, mov, rules);
 		}
 	}
@@ -281,6 +261,22 @@ pub fn try_valid_castle_move(
 	}
 
 	Some((win_state, board))
+}
+
+fn do_swap_relocation(board: &mut Board, mov: Move, rules: &RuleSet) {
+	board.pieces.swap(mov.from, mov.to);
+	if let Some(mut from_inst) = board.pieces.get_mut(mov.from) {
+		from_inst.piece_mut().has_moved = true;
+		if rules.has(Rule::MovingTogglesVisibility) {
+			from_inst.piece_mut().visible ^= true;
+		}
+	}
+	if let Some(mut to_inst) = board.pieces.get_mut(mov.to) {
+		to_inst.piece_mut().has_moved = true;
+		if rules.has(Rule::MovingTogglesVisibility) {
+			to_inst.piece_mut().visible ^= true;
+		}
+	}
 }
 
 // does nothing if there is no piece at `mov.from`

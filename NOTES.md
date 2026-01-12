@@ -11,7 +11,6 @@ to the precise definitions of the terminology.
 - [ ] when moving a rook, that one swaps with a bishop
 - [x] taking a piece instead just swaps it with the taker
       (check still works and you can't move into check)
-- [ ] if you can take a piece, you have to
 - [ ] knight can't jump over pieces(2 first then 90° turn and 1)
 - [ ] queen moves like king
 - [ ] pawns promote to kings when moving to row 7 and 8
@@ -36,7 +35,7 @@ to the precise definitions of the terminology.
 - [ ] pawns can move diagonally even with no piece there
 - [ ] a pawn can do 1 free non taking moves in per turn(free: doesn't use turn move)
 - [x] king can castle with any piece
-- [ ] knights can do the non taking moves of pawns
+- [ ] knights can do the walks of pawns
 - [ ] pieces can't move to lonely spaces
 - [ ] taking rerolls a rule of the takers choice
 - [ ] taking rerolls a rule of the victims choice
@@ -106,6 +105,10 @@ to the precise definitions of the terminology.
 - [ ] pawn value is equal to its rank and pawns also get the moves of pieces with that rank
 - [x] takes are mirrored along ranks
 - [x] takes are mirrored along files
+- [ ] increase rule count by 2 while this rule is active
+- [ ] if you can take a piece, you have to
+- [ ] pawn's moves are replaced by checkers pieces moves (including that they have to take when possible)
+- [ ] takes cannot happen between pawns and non pawns
 
 
 

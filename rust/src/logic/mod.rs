@@ -106,6 +106,7 @@ pub enum ActionKind {
 }
 
 #[must_use]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ActionResponse {
 	SameTurn,
 	NewTurn,
