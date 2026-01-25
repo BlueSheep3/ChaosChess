@@ -1,3 +1,10 @@
+# Todo
+
+- error information when a move is not possible/valid/legal
+- add reroll at start of turn
+- check promotes after rerolling
+
+
 # Rules
 
 These rules are mostly just a proof of concept and dont adhere
@@ -109,6 +116,9 @@ to the precise definitions of the terminology.
 - [ ] if you can take a piece, you have to
 - [ ] pawn's moves are replaced by checkers pieces moves (including that they have to take when possible)
 - [ ] takes cannot happen between pawns and non pawns
+- [ ] moving a lonely piece turns it into a king (or back) (doesn't affect king)
+- [ ] swap value of king and queen
+- [ ] kings cant take each other and if a king takes a piece, it instead gets turned into a king
 
 
 
@@ -242,20 +252,13 @@ Free choice by the player that pawn belongs to if not specified.\
 If you move the king first a castle with 1 space in between will try to first move
 the king onto the rook.)
 These positions must usually be empty, but these moves can still take.\
-`win`: something that would end the game.
-This is usually `killing` the king (more generally, `killing` a `piece` with infinite `value`).
 
 When is a `kill` triggered?\
 The most common `kill` trigger is usually a normal `take`, but it can also happen when `taking`
 to a `linked pos`, which will `kill` the `piece` associated with that `link`.\
 
-invariant:\
-If a `move` is `valid` and on the next `turn` there does not exist a sequence of
-`actions` that are all `valid` and `win`, then that move is usually `legal`.\
-This involves skipping all remaining `actions` to get to the end of the current `turn`.
-
 `promotion`:\
-After every `action` (maybe only moves?), all pawns of that player that are on the last rank
+After every `action`, all pawns of that player that are on the last rank
 will trigger a `promotion`, where that player will usually get a free choice
 of which `piece` to `promote` to.
 This is done by inserting the `promote action` as being the next action,
@@ -303,7 +306,6 @@ Usually, you must perform exactly 1 `move` per `turn`,
 but a `turn` can consist of any number of `moves`.
 
 `action`: something you do in a `turn`. For example: a `move`.\
-`action_count_per_turn`: The base number of `actions` you get to do each `turn`.\
 `turn_action_list`: all `actions` that you have to perform in this `turn`.
 
 At the start of a `turn`, the `turn_action_list` is set to contain a single `move action`.\
@@ -313,10 +315,138 @@ When the list is empty, your `turn` ends, and the `turn` of the opponent begins.
 
 Both `promotion` and `rule rerolls` should be implemented as `actions`.
 
+Since the `turn action list` is now shown in game, should a `rule reroll` be included
+at the end of the `list` when the `turn` starts, or should it only be added to the `list`
+once the end is reached (like it is now)?\
+Already adding it at the start of the `turn` also has the benefit of not needing to store
+and extra value of whether this `reroll action` has already been added.
+
 
 
 ## Rules
 
+
+
+## Checkmate and Stalemate
+
+Most of the things here are defined in terms of `being in check`,
+so the start will explain some of the higher level terms depending on this,
+and the rest of this section will then define what it means to `be in check`.
+`being in check` in turn is defined by what it means to `lose`, meaning this will also be defined.
+
+"The `action` X is `legal`" means that after doing X, you are not `in check`.
+
+Players are not allowed to perform `illegal actions`.
+
+
+### Old Checkmate / Stalemate system
+
+At the start of any action, all your options are checked for `legality`.\
+If there are no `legal` options one of the following happens:
+- If you are `in check`, you will `lose by checkmate` (which ends the game).
+- If you are not `in check`, this will result in a `stalemate` (which ends the game).
+
+The idea behind `being in check` is that a min-max algorithm is used on the
+next few actions to see if the opponent has a guaranteed way of making you `lose`.
+
+`losing` does not mean that you have been `checkmated`,
+instead it is usually triggered by `killing` a `piece` with infinite `value`.
+The difference here is that a `checkmate` happens way before you `lose`.
+Notice that it is called `losing` and that the term "winning" is never used.
+These are not symmetric, as there are certain things wich make you `lose`,
+but nothing will stop you from `losing`. Also, both players may `lose` during
+at the same time, for example if both kings `die` at the same time.
+It is not possible for both players to `win` at the same time.
+Again, this concept is different from `stalemates`.
+
+
+being in check
+
+The following explanation assumes that you are trying to figure out whether white
+`is in check`. Of course, the colors can simply be flipped if this is not the case.
+To check whether you `are in check`, you will need to look at all `actions`
+until the 2nd `new turn` (meaning you ignore actions after the 2nd `new turn`).
+There, you will go through each `action` in a min-max algorithm where white tries
+to not `lose` and black tries to make white `lose`.
+This involves a recursive algorithm, which returns whether a given sequence
+of `actions` will result in a `loss`.
+If, during the first `action`, white is `actionable`, and there exists an option
+in which (by recursive application on the rest of the actions) white does not `lose`,
+then this counts as not `losing` (see footnote).
+An `action` for black behaves similarly: if there exists an option in which white `loses`,
+then this counts as `losing`.
+
+(footnote)\
+This has the unfortunate side-effect of making it so that, if white does not have any
+options left, it counts as `losing`, which is currently the only way to `lose` without
+any expected cause to `lose` (like `killing` the king, or something specific in a rule).
+This means that if white has no `valid` moves, white will be `in check`,
+evne if black has no way of `killing` white's king.
+One workaround to this is to make the exception that,
+if white does not have any options, it counts as not `losing`.
+I'm currently unsure whether this has any negative side-effects,
+and this will have to be looked into more precisely.
+
+Looking at all `actions` until the 2nd `new turn` seems a bit arbitary considering that
+this game may have any sequence of `actions` in any `turn`, meaning you could have a lot
+of interaction between the players during that time.
+However, this seems to avoid a lot of unintuitive side-effects that other systems have.
+If you first look for a black `action` and then stop as soon as you see a white `action`,
+then a situation where you have a black promote and a white promote would mean that anything
+that black may do after that is not considered, even though the promotes most likely don't
+change much. This would be very likely to cause a `stalemate` as soon as the white promote
+`action` is reached.
+It still needs to be looked into more precisely whether there is a better system for this.
+
+("options" here are for example `valid moves` or choosing what to promote to.
+If a `move` is not `valid`, it is not counted as an "option" here.)
+
+
+### New Checkmate / Stalemate system
+
+(These are currently very rough notes, and not really explainations or definitions.
+These will be made much clearer in the future.)
+
+TODO specific example why old system doesnt work
+
+TODO make the text below nicer
+
+2 separate min-max passes for stalemate / checkmate
+during stalemate white can chose to do nothing
+
+This must be the case due to this example:
+White has a king and no valid moves (king might be boxed in).
+There can be 2 cases: black might have a piece (for example: a knight) that is able to take
+the king, or they might not.
+However, because white has no valid moves, the old system would never get to black's move,
+meaning the result must be independant of whether black can take the king.
+Intuitively if black can take the king it should be checkmate, and stalemate otherwise.
+This presents to different options for a system that must return the same result in both scenarios.
+
+stalemate has priority over checkmate
+TODO explain why
+stalemate has more options than checkmate, therefore if its not checkmate its also not stalemate
+only if its checkmate, it may or may not be stalemate
+(terms are actually mutually exclusive, these are just a stand in for their respective checks)
+
+doesnt have special case
+
+questions:
+- should other actions have a "do nothing" (see example 1)
+- should during stalemate you be able to sometimes do nothing sometimes not
+  (seems like yes, because that would be better in example 2)
+
+example 1:
+pawn only way to stop king from getting attacked, but atomic chess and immortal pawns,
+so only way to stop opponent would be if pawn stayed as pawn, but it promotes.
+=> cannot have "do nothing" option when promoting
+similar with rule rerolls
+
+example 2:
+has 2 moves per turn
+can do 1 move to block attack, but then every move would be illegal, but isnt in check right now.
+if you were to make the pawn move it would be stalemate, so it should also be stalemate before,
+not checkmate (even though king was being attacked).
 
 
 

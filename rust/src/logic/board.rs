@@ -181,6 +181,11 @@ mod pieces_internals {
 			self.add_piece(to, piece)
 		}
 
+		/// # Order
+		///
+		/// The order that these elements are returned in is unspecified and may not be portable
+		/// (meaning it may change across different versions).
+		/// If the order of these is in any way visible you must sort this first.
 		pub fn unordered_inst_iter(&self) -> impl Iterator<Item = PieceInst<'_>> {
 			self.id_lookup
 				.iter()

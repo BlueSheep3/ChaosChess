@@ -28,21 +28,31 @@ pub fn try_move(
 	valid::try_valid_move(board, mov, this_player, rules)
 }
 
-pub fn find_all_promotable_pieces<'a>(
-	board: &'a Board,
-	rules: &RuleSet,
-) -> impl Iterator<Item = PieceInst<'a>> {
-	board.pieces.unordered_inst_iter().filter(|p| {
-		let piece = p.piece();
-		if piece.kind != PieceKind::Pawn {
-			return false;
-		}
-		let min_black_rank = if rules.has(Rule::EarlyPromote) { 2 } else { 0 };
-		match piece.color {
-			PieceColor::White => p.pos().y() >= (BOARD_LEN - 1) as u8 - min_black_rank,
-			PieceColor::Black => p.pos().y() <= min_black_rank,
-		}
-	})
+pub fn find_all_promotable_pieces<'a>(board: &'a Board, rules: &RuleSet) -> Vec<PieceInst<'a>> {
+	let mut insts = board
+		.pieces
+		.unordered_inst_iter()
+		.filter(|p| {
+			let piece = p.piece();
+			if piece.kind != PieceKind::Pawn {
+				return false;
+			}
+			let min_black_rank = if rules.has(Rule::EarlyPromote) { 2 } else { 0 };
+			match piece.color {
+				PieceColor::White => p.pos().y() >= (BOARD_LEN - 1) as u8 - min_black_rank,
+				PieceColor::Black => p.pos().y() <= min_black_rank,
+			}
+		})
+		.collect::<Vec<_>>();
+
+	// Ensure that the instances are in a deterministic order.
+	// Which order specifically is used here doesn't really matter,
+	// but i feel like this order should typically be predictable by a human.
+	// I don't think the id is ever relevant here, but this is just to be
+	// sure that this is deterministic.
+	insts.sort_by_key(|p| (p.pos().y(), p.pos().x(), p.id()));
+
+	insts
 }
 
 fn forward(color: PieceColor) -> i32 {

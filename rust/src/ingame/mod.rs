@@ -209,13 +209,25 @@ impl InGame {
 					.bind_mut()
 					.start_promotion(*pos_to_promote, options);
 			}
-			ActionKind::Reroll => {
+			ActionKind::Reroll { is_end_of_turn } => {
 				self.visual_board.bind_mut().set_can_move(false);
 				self.rules_list.bind_mut().set_can_reroll(true);
 
 				// normally, the counter just gets reset back to 0 when reaching its maximum,
 				// but it looks nicer if it first stays on the maximum, until you reroll something
-				if self.gamestate.is_at_end_of_turn_reroll() {
+
+				// UPDATE: Im not sure i actually want this.
+				// Especially now that the reroll action is displayed before you reroll,
+				// it feels kind of weird to fake the counter to be something that it really isnt.
+				// The original motivation was also that it would reset to 0 while you were
+				// rerolling, which hasnt been the case anymore for a long time now.
+
+				// ALSO, the counter that is currently shown doesnt mean much.
+				// It might be better to replace it with a counter telling you how many
+				// turns are remaining until you can reroll.
+				// TODO maybe implement this
+
+				if *is_end_of_turn {
 					let max_counter = self.gamestate.get_max_reroll_counter().to_string();
 					match self.gamestate.get_current_turn_player() {
 						logic::PlayerColor::White => {

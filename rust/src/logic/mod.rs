@@ -35,11 +35,6 @@ pub struct GameState {
 
 	turn_counter: usize,
 
-	/// Whether a Reroll action has been added due to a turn end during this turn.
-	/// This is typically only set during the last Reroll action.
-	/// This ensures that you only add one reroll per turn (ignoring non typical rerolls).
-	has_added_reroll_this_turn: bool,
-
 	/// Setting this to `false` will disable all checks of legality of moves.
 	/// (Currently there are no checks for legality, so this doesn't do anything)
 	check_legality: bool,
@@ -102,7 +97,10 @@ pub enum ActionKind {
 		// options must never be empty
 		options: Vec<PieceKind>,
 	},
-	Reroll,
+	Reroll {
+		/// Whether this reroll is the typical reroll that is added when your turn ends.
+		is_end_of_turn: bool,
+	},
 }
 
 #[must_use]
@@ -115,14 +113,13 @@ pub enum ActionResponse {
 
 impl GameState {
 	pub fn new(board: Board, max_reroll_counter: usize, rules: RuleSet, rng: ChaCha12Rng) -> Self {
-		let actions = get_new_turn_actions(PlayerColor::White, &rules);
+		let actions = get_new_turn_actions(PlayerColor::White, &rules, 0, max_reroll_counter);
 		Self {
 			board,
 			actions,
 			rules,
 			rng,
 			turn_counter: 0,
-			has_added_reroll_this_turn: false,
 			check_legality: true,
 			max_reroll_counter,
 		}
@@ -156,10 +153,6 @@ impl GameState {
 		} else {
 			PlayerColor::Black
 		}
-	}
-
-	pub fn is_at_end_of_turn_reroll(&self) -> bool {
-		self.has_added_reroll_this_turn
 	}
 
 	pub fn current_action(&self) -> &Action {
@@ -209,20 +202,7 @@ impl GameState {
 
 		self.actions.remove(0);
 
-		let mut promote_actions = mov::find_all_promotable_pieces(&self.board, &self.rules)
-			.map(|p| {
-				Action::new(
-					p.piece().color.into_player_color(),
-					ActionKind::Promote {
-						id_to_promote: p.id(),
-						pos_to_promote: p.pos(),
-						options: get_promotion_options(&self.rules),
-					},
-				)
-			})
-			.collect::<Vec<_>>();
-		promote_actions.append(&mut self.actions);
-		self.actions = promote_actions;
+		self.insert_promote_actions_at_front();
 
 		Some(self.on_action_finished())
 	}
@@ -253,18 +233,28 @@ impl GameState {
 	}
 
 	pub fn reroll_rule(&mut self, index: usize) -> ActionResponse {
-		assert!(matches!(self.current_action().kind, ActionKind::Reroll));
+		assert!(matches!(
+			self.current_action().kind,
+			ActionKind::Reroll { .. }
+		));
+
 		self.rules.reroll_rule(index, &mut self.rng);
 		self.actions.remove(0);
+		self.insert_promote_actions_at_front();
 		self.on_action_finished()
 	}
 
 	// this is used in tests, but the dead_code warning still shows up
 	#[allow(dead_code)]
 	pub fn force_rule(&mut self, index: usize, rule: Rule) -> ActionResponse {
-		assert!(matches!(self.current_action().kind, ActionKind::Reroll));
+		assert!(matches!(
+			self.current_action().kind,
+			ActionKind::Reroll { .. }
+		));
+
 		self.rules.vec[index] = rule;
 		self.actions.remove(0);
+		self.insert_promote_actions_at_front();
 		self.on_action_finished()
 	}
 
@@ -272,40 +262,69 @@ impl GameState {
 
 	fn on_action_finished(&mut self) -> ActionResponse {
 		if self.actions.is_empty() {
-			let wrapped_turn_counter = self.turn_counter % (2 * self.max_reroll_counter);
-			if (wrapped_turn_counter == (2 * self.max_reroll_counter) - 2
-				|| wrapped_turn_counter == self.max_reroll_counter / 2 + 1)
-				&& !self.has_added_reroll_this_turn
-				&& self.rules.count() != 0
-			{
-				self.actions.push(Action::new(
-					self.get_current_turn_player(),
-					ActionKind::Reroll,
-				));
-				self.has_added_reroll_this_turn = true;
-				return ActionResponse::SameTurn;
-			}
-
 			self.board.move_future_links_to_active();
 			self.turn_counter += 1;
-			self.actions = get_new_turn_actions(self.get_current_turn_player(), &self.rules);
-			self.has_added_reroll_this_turn = false;
+
+			self.actions = get_new_turn_actions(
+				self.get_current_turn_player(),
+				&self.rules,
+				self.turn_counter,
+				self.max_reroll_counter,
+			);
 
 			ActionResponse::NewTurn
 		} else {
 			ActionResponse::SameTurn
 		}
 	}
+
+	fn insert_promote_actions_at_front(&mut self) {
+		let mut promote_actions = mov::find_all_promotable_pieces(&self.board, &self.rules)
+			.into_iter()
+			.map(|p| {
+				Action::new(
+					p.piece().color.into_player_color(),
+					ActionKind::Promote {
+						id_to_promote: p.id(),
+						pos_to_promote: p.pos(),
+						options: get_promotion_options(&self.rules),
+					},
+				)
+			})
+			.collect::<Vec<_>>();
+		promote_actions.append(&mut self.actions);
+		self.actions = promote_actions;
+	}
 }
 
-fn get_new_turn_actions(current_turn: PlayerColor, _rules: &RuleSet) -> Vec<Action> {
-	vec![Action::new(
+fn get_new_turn_actions(
+	current_turn: PlayerColor,
+	rules: &RuleSet,
+	turn_counter: usize,
+	max_reroll_counter: usize,
+) -> Vec<Action> {
+	let mut actions = vec![Action::new(
 		current_turn,
 		ActionKind::Move {
 			added_on_turn_start: true,
 			// optional: false,
 		},
-	)]
+	)];
+
+	let wrapped_turn_counter = turn_counter % (2 * max_reroll_counter);
+	if (wrapped_turn_counter == (2 * max_reroll_counter) - 2
+		|| wrapped_turn_counter == max_reroll_counter / 2 + 1)
+		&& rules.count() != 0
+	{
+		actions.push(Action::new(
+			current_turn,
+			ActionKind::Reroll {
+				is_end_of_turn: true,
+			},
+		));
+	}
+
+	actions
 }
 
 fn get_promotion_options(_rules: &RuleSet) -> Vec<PieceKind> {

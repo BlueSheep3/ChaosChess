@@ -210,7 +210,7 @@ impl Display for ActionInfo {
 			}
 			Self::Future(logic::ActionKind::Move { .. }) => write!(f, "move"),
 			Self::Future(logic::ActionKind::Promote { .. }) => write!(f, "promote"),
-			Self::Future(logic::ActionKind::Reroll) => write!(f, "reroll"),
+			Self::Future(logic::ActionKind::Reroll { .. }) => write!(f, "reroll"),
 		}
 	}
 }

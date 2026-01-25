@@ -386,6 +386,46 @@ fn mirrored_punching_down() {
 	);
 }
 
+#[test]
+fn deterministic_multi_promotion() {
+	// promotion order is: left to right, bottom to top
+	action_sequence(
+		("P6P/4P3/8/8/8/8/8/pppppppp", 5, 0, false),
+		&[],
+		Box::new([
+			A(W, Mov("e7e8"), Same),
+			A(B, Promote(Rook), Same),   // pawn on a1
+			A(B, Promote(Knight), Same), // pawn on b1
+			A(B, Promote(Bishop), Same), // pawn on c1
+			A(B, Promote(Queen), Same),  // pawn on d1
+			F("P3!P2P/8/8/8/8/8/8/rnbqpppp"),
+			A(B, Promote(Rook), Same),   // pawn on e1
+			A(B, Promote(Knight), Same), // pawn on f1
+			A(B, Promote(Bishop), Same), // pawn on g1
+			A(B, Promote(Queen), Same),  // pawn on h1
+			F("P3!P2P/8/8/8/8/8/8/rnbqrnbq"),
+			A(W, Promote(Queen), Same),  // pawn on a8
+			A(W, Promote(Bishop), Same), // pawn on e8
+			A(W, Promote(Knight), New),  // pawn on h8
+			F("Q3!B2N/8/8/8/8/8/8/rnbqrnbq"),
+		]),
+	);
+}
+
+#[test]
+fn promote_immediately_after_reroll() {
+	action_sequence(
+		("8/8/8/8/r7/7!p/P7/8", 1, 0, false),
+		&[ImmortalPawns],
+		Box::new([
+			A(W, Mov("a2a3"), Same),                // the black pawn cannot promote yet
+			A(W, ForceRule(0, EarlyPromote), Same), // allows the black pawn to promote
+			A(B, Promote(Knight), New),             // promotes immediately after
+			F("8/8/8/8/r7/!P6!n/8/8"),
+		]),
+	);
+}
+
 // ##############
 // # LONG TESTS #
 // ##############
@@ -680,9 +720,13 @@ fn long_game2() {
 			A(B, Mov("e8c6"), New),
 			A(W, IllegalMov("c5c6"), New),
 			A(W, Mov("c5d4"), Same),
-			A(W, ForceRule(0, EarlyPromote), New),
-			A(B, Mov("e4d4"), Same),
+			A(W, ForceRule(0, EarlyPromote), Same),
+			// In the original game, black would have moved here first, and then
+			// white would promote, but this was due to rule rerolls incorrectly not
+			// checking whether a piece can promote and has since been fixed.
+			// This test has swapped the order of these 2 actions to reflect this fix.
 			A(W, Promote(Queen), New), // white promotes here during black's turn
+			A(B, Mov("e4d4"), New),
 			F("8/!p3!k3/!Q1!q1!p3/3!p1!p2/8/1!P6/8/8"),
 		]),
 	);
