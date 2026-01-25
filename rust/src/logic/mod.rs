@@ -14,7 +14,7 @@ pub use self::{
 };
 
 use rand_chacha::ChaCha12Rng;
-use std::fmt::Debug;
+use std::{borrow::Cow::Borrowed, fmt::Debug};
 
 pub const BOARD_LEN: usize = 8;
 
@@ -199,7 +199,7 @@ impl GameState {
 		));
 
 		let (win_state, board) = mov::try_move(
-			self.board.clone(),
+			Borrowed(&self.board),
 			mov,
 			self.get_actionable_player(),
 			&self.rules,

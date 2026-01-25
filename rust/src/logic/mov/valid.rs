@@ -11,9 +11,10 @@ use crate::logic::{
 	rule::RuleSet,
 };
 use godot::{global::godot_warn, prelude::Vector2i};
+use std::borrow::Cow::{self, Borrowed, Owned};
 
 pub fn try_valid_move(
-	board: Board,
+	board: Cow<Board>,
 	mov: Move,
 	this_player: PlayerColor,
 	rules: &RuleSet,
@@ -43,11 +44,11 @@ pub fn try_valid_move(
 
 	for prop in props {
 		let x = match prop {
-			MoveProp::Castle => try_valid_castle_move(board.clone(), mov, rules),
+			MoveProp::Castle => try_valid_castle_move(Borrowed(&board), mov, rules),
 			MoveProp::Regular {
 				taking_type,
 				is_jumping,
-			} => try_valid_regular_move(board.clone(), mov, taking_type, is_jumping, rules),
+			} => try_valid_regular_move(Borrowed(&board), mov, taking_type, is_jumping, rules),
 		};
 		// found a valid move -> use that one and finish this action
 		if x.is_some() {
@@ -62,7 +63,7 @@ pub fn try_valid_move(
 ///
 /// - there is a piece at `mov.from`
 pub fn try_valid_regular_move(
-	mut board: Board,
+	board: Cow<Board>,
 	mov: Move,
 	taking_type: TakingType,
 	is_jumping: bool,
@@ -95,6 +96,7 @@ pub fn try_valid_regular_move(
 
 	let mut win_state = WinState::new(false, false);
 	let mut is_valid_take = false;
+	let mut mutable_board;
 
 	match taking_type {
 		TakingType::Take { can_en_passant: _ } => {
@@ -111,34 +113,40 @@ pub fn try_valid_regular_move(
 				// even though you didnt actually kill any piece
 				is_valid_take = true;
 
-				do_swap_relocation(&mut board, mov, rules);
-				if board.pieces.by_id(from_id).is_some() {
-					link_regular_move(&mut board, mov, from_piece, from_id, rules);
+				mutable_board = board.into_owned();
+				do_swap_relocation(&mut mutable_board, mov, rules);
+				if mutable_board.pieces.by_id(from_id).is_some() {
+					link_regular_move(&mut mutable_board, mov, from_piece, from_id, rules);
 				}
-			} else if let Some(to_piece) = board.pieces.get(mov.to) {
-				// kill immediate piece
-				let id = to_piece.id();
-				let (new_board, new_win_state) = kill_piece(board, from_id, id, rules)?;
-				board = new_board;
-				win_state = win_state.or(new_win_state);
-				is_valid_take = true;
-			}
-			// this relocation must happen no matter if anything was killed,
-			// but the TakingSwaps rule has special relocation logic
-			if !rules.has(Rule::TakingSwaps) {
+			} else {
+				if let Some(to_piece) = board.pieces.get(mov.to) {
+					// kill immediate piece
+					let id = to_piece.id();
+					let (new_board, new_win_state) = kill_piece(board, from_id, id, rules)?;
+					mutable_board = new_board;
+					win_state = win_state.or(new_win_state);
+					is_valid_take = true;
+				} else {
+					// when taking links, mov.to may be empty, which will be valid,
+					// if the move takes something when killing at linked positions
+					mutable_board = board.into_owned();
+				}
+
 				// FIXME the kill_piece function may have replaced this with a
 				// different piece. in that case, this should do nothing.
 				// it currently just does the same relocation.
-				maybe_relocate_and_link_regular_move(&mut board, mov, rules);
+				maybe_relocate_and_link_regular_move(&mut mutable_board, mov, rules);
 			}
 		}
 		TakingType::Walk => {
 			if board.pieces.get(mov.to).is_some() {
 				return None;
 			}
-			maybe_relocate_and_link_regular_move(&mut board, mov, rules);
+			mutable_board = board.into_owned();
+			maybe_relocate_and_link_regular_move(&mut mutable_board, mov, rules);
 		}
 	}
+	let mut board = mutable_board;
 
 	// ###############################
 	// # MAYBE KILL LINKED POSITIONS #
@@ -160,7 +168,7 @@ pub fn try_valid_regular_move(
 			// as well though, which would stop all future en passant attempts, which i
 			// think is a weirder and more common side effect, which this avoids.
 			if let Some((new_board, new_win_state)) =
-				try_linked_kill(board.clone(), from_piece, from_id, link.id, rules)
+				try_linked_kill(Borrowed(&board), from_piece, from_id, link.id, rules)
 			{
 				board = new_board;
 				win_state = win_state.or(new_win_state);
@@ -174,9 +182,13 @@ pub fn try_valid_regular_move(
 				if rules.has($rule) {
 					let mirrored = Pos::from_u8($x, $y).unwrap();
 					if let Some(target) = board.pieces.get(mirrored)
-						&& let Some((new_board, new_win_state)) =
-							try_linked_kill(board.clone(), from_piece, from_id, target.id(), rules)
-					{
+						&& let Some((new_board, new_win_state)) = try_linked_kill(
+							Borrowed(&board),
+							from_piece,
+							from_id,
+							target.id(),
+							rules,
+						) {
 						println!("took mirrored pos: {mirrored}");
 						board = new_board;
 						win_state = win_state.or(new_win_state);
@@ -207,7 +219,7 @@ pub fn try_valid_regular_move(
 }
 
 pub fn try_valid_castle_move(
-	mut board: Board,
+	mut board: Cow<Board>,
 	mov: Move,
 	rules: &RuleSet,
 ) -> Option<(WinState, Board)> {
@@ -231,7 +243,7 @@ pub fn try_valid_castle_move(
 	if rook_from_pos != rook_to_pos {
 		let rook_mov = Move::new(rook_from_pos, rook_to_pos);
 		let (w, b) = try_valid_regular_move(board, rook_mov, TakingType::Walk, true, rules)?;
-		board = b;
+		board = Owned(b);
 		win_state = win_state.or(w);
 	}
 
@@ -250,7 +262,7 @@ pub fn try_valid_castle_move(
 
 	// move the king
 	let (w, b) = try_valid_regular_move(board, mov, TakingType::Walk, true, rules)?;
-	board = b;
+	let mut board = b;
 	win_state = win_state.or(w);
 
 	// place links
@@ -324,7 +336,7 @@ fn link_regular_move(board: &mut Board, mov: Move, piece: Piece, id: usize, rule
 }
 
 fn try_linked_kill(
-	board: Board,
+	board: Cow<Board>,
 	attacker: Piece,
 	attacker_id: usize,
 	target_id: usize,
@@ -336,7 +348,7 @@ fn try_linked_kill(
 		return None;
 	}
 
-	if let Some((b, w)) = kill_piece(board.clone(), attacker_id, target_id, rules) {
+	if let Some((b, w)) = kill_piece(board, attacker_id, target_id, rules) {
 		Some((b, w))
 	} else {
 		None
@@ -361,7 +373,7 @@ fn is_piece_takable(attacker: Piece, victim: Piece, rules: &RuleSet) -> bool {
 /// then the space at `X` will be empty in the returned [`Board`].
 #[must_use]
 fn kill_piece(
-	mut board: Board,
+	board: Cow<Board>,
 	attacker_id: usize,
 	victim_id: usize,
 	rules: &RuleSet,
@@ -393,6 +405,7 @@ fn kill_piece(
 		(true, PieceColor::Black) => WinState::new(false, true),
 	};
 
+	let mut board = board.into_owned();
 	board
 		.pieces
 		.by_id_mut(victim_id)
@@ -401,7 +414,7 @@ fn kill_piece(
 
 	if attacker_should_die && board.pieces.by_id(attacker_id).is_some() {
 		// using usize::MAX so that the attacker doesnt have an attacker
-		let result = kill_piece(board.clone(), usize::MAX, attacker_id, rules);
+		let result = kill_piece(Borrowed(&board), usize::MAX, attacker_id, rules);
 		// the kill may fail (ex. if the piece is immortal), but this is fine.
 		// there are no spaces we need to be empty, so we can just continue if this happens.
 		if let Some((new_board, new_win_state)) = result {

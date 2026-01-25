@@ -12,9 +12,10 @@ use crate::logic::{
 	rule::RuleSet,
 };
 use godot::prelude::Vector2i;
+use std::borrow::Cow;
 
 pub fn try_move(
-	board: Board,
+	board: Cow<Board>,
 	mov: Move,
 	this_player: PlayerColor,
 	rules: &RuleSet,
