@@ -1,4 +1,4 @@
-use crate::{connect_signal, logic};
+use crate::{connect_signal, logic, queue_free_children};
 use godot::{
 	classes::{
 		Button, Control, IPanelContainer, Label, PanelContainer, Texture2D, TextureRect,
@@ -28,9 +28,7 @@ impl RulesList {
 
 impl RulesList {
 	pub fn redraw_rules(&mut self, rules: logic::RuleSet) {
-		for mut child in self.rule_buttons_parent.get_children().iter_shared() {
-			child.queue_free();
-		}
+		queue_free_children(&self.rule_buttons_parent);
 
 		for (i, rule) in rules.vec.iter().enumerate() {
 			let mut button = RuleButton::spawn(*rule);

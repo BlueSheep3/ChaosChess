@@ -1,0 +1,7 @@
+[gd_scene load_steps=2 format=3 uid="uid://cx8obrd5k7dep"]
+
+[ext_resource type="Texture2D" uid="uid://bn634pjv5ur21" path="res://sprites/pixel.png" id="1_4aeeh"]
+
+[node name="SquareMarker" type="SquareMarker"]
+scale = Vector2(50, 50)
+texture = ExtResource("1_4aeeh")

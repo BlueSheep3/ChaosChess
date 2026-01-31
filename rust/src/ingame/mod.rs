@@ -1,5 +1,6 @@
 mod board;
 mod game_history;
+mod marker;
 mod piece;
 mod rules_list;
 
@@ -58,7 +59,7 @@ impl IControl for InGame {
 		self.gamestate = GameState::new_standard(5, 3, ChaCha12Rng::seed_from_u64(seed));
 
 		let mut bind = self.visual_board.bind_mut();
-		bind.set_board_state(self.gamestate.board().clone());
+		bind.set_gamestate(self.gamestate.clone());
 		bind.redraw();
 		drop(bind);
 		connect_signal!(self.visual_board, do_move, self, Self::on_do_move);
@@ -109,10 +110,6 @@ impl InGame {
 			Some(response) => {
 				let response_str = response_string(&response);
 
-				let mut bind = self.visual_board.bind_mut();
-				bind.set_board_state(self.gamestate.board().clone());
-				bind.redraw();
-				drop(bind);
 				self.game_history
 					.bind_mut()
 					.perform_action(PastAction::Move(mov, piece_kind.unwrap()));
@@ -156,11 +153,6 @@ impl InGame {
 		let response = self.gamestate.promote(choice);
 		let response_str = response_string(&response);
 
-		let mut bind = self.visual_board.bind_mut();
-		bind.set_board_state(self.gamestate.board().clone());
-		bind.redraw();
-		drop(bind);
-
 		self.game_history
 			.bind_mut()
 			.perform_action(PastAction::Promote { pos, choice });
@@ -189,6 +181,12 @@ impl InGame {
 		self.game_history
 			.bind_mut()
 			.update_remaining_future_actions(self.gamestate.remaining_actions());
+
+		let mut bind = self.visual_board.bind_mut();
+		bind.set_gamestate(self.gamestate.clone());
+		bind.redraw();
+		drop(bind);
+
 		self.update_which_action_can_be_done();
 	}
 

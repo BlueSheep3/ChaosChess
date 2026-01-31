@@ -85,6 +85,10 @@ impl Pos {
 			None => panic!("adding {offset:?} to {self} resulted in an out of bounds position"),
 		}
 	}
+
+	pub fn all_unordered() -> impl Iterator<Item = Self> {
+		(0..8).flat_map(|x| (0..8).map(move |y| Self::from_u8(x, y).unwrap()))
+	}
 }
 
 impl Display for Pos {

@@ -54,6 +54,13 @@ impl Board {
 		Self::from_pieces(pieces)
 	}
 
+	pub fn active_links(&self) -> &Vec<LinkedPos> {
+		&self.active_links
+	}
+	pub fn future_links(&self) -> &Vec<LinkedPos> {
+		&self.future_links
+	}
+
 	pub fn get_active_links_at(&self, pos: Pos) -> impl Iterator<Item = LinkedPos> {
 		self.active_links
 			.iter()

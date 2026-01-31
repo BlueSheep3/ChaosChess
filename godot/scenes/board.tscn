@@ -21,10 +21,26 @@ uv = PackedVector2Array(0, 0, 0, 2, 2, 2, 2, 0)
 polygons = [PackedInt32Array(0, 1, 2, 3)]
 
 [node name="Pieces" type="Node2D" parent="."]
+
+[node name="Normal" type="Node2D" parent="Pieces"]
 z_index = 10
 
-[node name="FloatingPieces" type="Node2D" parent="."]
+[node name="Floating" type="Node2D" parent="Pieces"]
 z_index = 20
 
-[node name="PromotingPieces" type="Node2D" parent="."]
+[node name="Promoting" type="Node2D" parent="Pieces"]
 z_index = 30
+
+[node name="Markers" type="Node2D" parent="."]
+
+[node name="Move" type="Node2D" parent="Markers"]
+z_index = 6
+
+[node name="Past" type="Node2D" parent="Markers"]
+z_index = 2
+
+[node name="Check" type="Node2D" parent="Markers"]
+z_index = 8
+
+[node name="Link" type="Node2D" parent="Markers"]
+z_index = 4

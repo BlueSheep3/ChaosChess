@@ -35,6 +35,8 @@ pub struct GameState {
 
 	turn_counter: usize,
 
+	last_move: Option<Move>,
+
 	/// Setting this to `false` will disable all checks of legality of moves.
 	/// (Currently there are no checks for legality, so this doesn't do anything)
 	check_legality: bool,
@@ -120,6 +122,7 @@ impl GameState {
 			rules,
 			rng,
 			turn_counter: 0,
+			last_move: None,
 			check_legality: true,
 			max_reroll_counter,
 		}
@@ -163,6 +166,10 @@ impl GameState {
 		&self.actions
 	}
 
+	pub fn last_move(&self) -> Option<Move> {
+		self.last_move
+	}
+
 	pub fn get_reroll_counter(&self, player: PlayerColor) -> usize {
 		match player {
 			PlayerColor::White => (self.turn_counter + 1) % (2 * self.max_reroll_counter) / 2,
@@ -199,6 +206,7 @@ impl GameState {
 			self.check_legality,
 		)?;
 		self.board = board;
+		self.last_move = Some(mov);
 
 		self.actions.remove(0);
 
@@ -295,6 +303,16 @@ impl GameState {
 		promote_actions.append(&mut self.actions);
 		self.actions = promote_actions;
 	}
+
+	pub fn get_all_moves_from(&self, from: Pos) -> Vec<(Pos, bool)> {
+		mov::get_all_moves_from(
+			Borrowed(&self.board),
+			from,
+			self.get_actionable_player(),
+			&self.rules,
+			self.check_legality,
+		)
+	}
 }
 
 fn get_new_turn_actions(
@@ -311,17 +329,18 @@ fn get_new_turn_actions(
 		},
 	)];
 
-	let wrapped_turn_counter = turn_counter % (2 * max_reroll_counter);
-	if (wrapped_turn_counter == (2 * max_reroll_counter) - 2
-		|| wrapped_turn_counter == max_reroll_counter / 2 + 1)
-		&& rules.count() != 0
-	{
-		actions.push(Action::new(
-			current_turn,
-			ActionKind::Reroll {
-				is_end_of_turn: true,
-			},
-		));
+	if rules.count() != 0 {
+		let wrapped_turn_counter = turn_counter % (2 * max_reroll_counter);
+		if wrapped_turn_counter == (2 * max_reroll_counter) - 2
+			|| wrapped_turn_counter == max_reroll_counter / 2 + 1
+		{
+			actions.push(Action::new(
+				current_turn,
+				ActionKind::Reroll {
+					is_end_of_turn: true,
+				},
+			));
+		}
 	}
 
 	actions

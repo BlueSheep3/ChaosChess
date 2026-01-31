@@ -5,6 +5,7 @@ mod valid;
 
 pub use types::Move;
 
+use super::Pos;
 use crate::logic::{
 	BOARD_LEN, PlayerColor, Rule, WinState,
 	board::{Board, PieceInst},
@@ -12,7 +13,7 @@ use crate::logic::{
 	rule::RuleSet,
 };
 use godot::prelude::Vector2i;
-use std::borrow::Cow;
+use std::borrow::Cow::{self, Borrowed};
 
 pub fn try_move(
 	board: Cow<Board>,
@@ -26,6 +27,43 @@ pub fn try_move(
 	}
 
 	valid::try_valid_move(board, mov, this_player, rules)
+}
+
+pub fn get_all_moves_from(
+	board: Cow<Board>,
+	from: Pos,
+	this_player: PlayerColor,
+	rules: &RuleSet,
+	check_legality: bool,
+) -> Vec<(Pos, bool)> {
+	let mut to_positions = Vec::new();
+
+	// PERF this is a very lazy approach of just iterating over all positions
+	// you should replace this with something that actually understands how pieces move
+	for to in Pos::all_unordered() {
+		if from == to {
+			continue;
+		}
+
+		let mov = Move::new(from, to);
+		let result = try_move(Borrowed(&board), mov, this_player, rules, check_legality);
+
+		let Some((win, _)) = result else { continue };
+
+		// in the final game, all moves that are illegal should not have a marker at all
+		// (meaning this function would return a Vec<Pos>).
+		// However, currently it is nice to have a visual that a move would make you lose,
+		// since you can (for now) perform that move
+		let would_lose = match this_player {
+			PlayerColor::White if win.white_loses => true,
+			PlayerColor::Black if win.black_loses => true,
+			_ => false,
+		};
+
+		to_positions.push((to, would_lose));
+	}
+
+	to_positions
 }
 
 pub fn find_all_promotable_pieces<'a>(board: &'a Board, rules: &RuleSet) -> Vec<PieceInst<'a>> {

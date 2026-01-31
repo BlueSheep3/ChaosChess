@@ -41,3 +41,9 @@ where
 	let node = node.instantiate().unwrap();
 	node.cast::<T>()
 }
+
+fn queue_free_children(node: &Node) {
+	for mut child in node.get_children().iter_shared() {
+		child.queue_free();
+	}
+}

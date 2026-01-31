@@ -426,6 +426,18 @@ fn promote_immediately_after_reroll() {
 	);
 }
 
+#[test]
+fn pawns_cannot_take_empty_during_swap_rule() {
+	action_sequence(
+		("8/8/8/8/8/8/P7/8", 5, 0, false),
+		&[TakingSwaps],
+		Box::new([
+			A(W, IllegalMov("a2b3"), New), // pawn cannot take, because nothing is there
+			A(W, Mov("a2a3"), New),        // pawn can still move normally though
+		]),
+	);
+}
+
 // ##############
 // # LONG TESTS #
 // ##############

@@ -1,23 +1,37 @@
-use super::piece::{Piece, PromotionPreviewPiece};
-use crate::{connect_signal, logic};
+use super::{
+	marker::{MarkerKind, SquareMarker},
+	piece::{Piece, PromotionPreviewPiece},
+};
+use crate::{connect_signal, logic, queue_free_children};
 use godot::{
 	classes::{InputEvent, InputEventMouseButton, InputEventMouseMotion},
 	prelude::*,
 };
+use rand::SeedableRng as _;
+use rand_chacha::ChaCha12Rng;
 use std::{collections::HashMap, f32::consts::TAU};
 
 #[derive(GodotClass)]
 #[class(init, base = Node2D)]
 pub struct Board {
-	#[init(node = "Pieces")]
+	#[init(node = "Pieces/Normal")]
 	piece_parent: OnReady<Gd<Node2D>>,
-	#[init(node = "FloatingPieces")]
+	#[init(node = "Pieces/Floating")]
 	floating_piece_parent: OnReady<Gd<Node2D>>,
-	#[init(node = "PromotingPieces")]
+	#[init(node = "Pieces/Promoting")]
 	promoting_piece_parent: OnReady<Gd<Node2D>>,
 
-	#[init(val = logic::Board::new_empty())]
-	board_state: logic::Board,
+	#[init(node = "Markers/Move")]
+	move_marker_parent: OnReady<Gd<Node2D>>,
+	#[init(node = "Markers/Past")]
+	past_marker_parent: OnReady<Gd<Node2D>>,
+	#[init(node = "Markers/Check")]
+	check_marker_parent: OnReady<Gd<Node2D>>,
+	#[init(node = "Markers/Link")]
+	link_marker_parent: OnReady<Gd<Node2D>>,
+
+	#[init(val = logic::GameState::new_standard(0, 0, ChaCha12Rng::seed_from_u64(0)))]
+	gamestate: logic::GameState,
 	pieces: HashMap<logic::Pos, Gd<Piece>>,
 	floating_piece: Option<(logic::Pos, Gd<Piece>)>,
 	can_move: bool,
@@ -56,6 +70,10 @@ impl INode2D for Board {
 }
 
 impl Board {
+	// ##################
+	// # INPUT HANDLING #
+	// ##################
+
 	fn input_press_mouse_button(&mut self, mouse_pos: Vector2) {
 		let local_pos = self.base().to_local(mouse_pos);
 		let Some(pos) = local_pos_to_logic_pos(local_pos) else {
@@ -68,6 +86,7 @@ impl Board {
 		self.floating_piece_parent.add_child(&*piece);
 		piece.set_position(local_pos);
 		self.floating_piece = Some((pos, piece.clone()));
+		self.create_move_markers(pos);
 	}
 
 	fn input_release_mouse_button(&mut self, mouse_pos: Vector2) {
@@ -75,10 +94,10 @@ impl Board {
 			return;
 		};
 		let local_pos = self.base().to_local(mouse_pos);
-		if let Some(pos) = local_pos_to_logic_pos(local_pos)
-			&& from != pos
+		if let Some(to) = local_pos_to_logic_pos(local_pos)
+			&& from != to
 		{
-			let mov = logic::Move::new(from, pos);
+			let mov = logic::Move::new(from, to);
 			self.signals().do_move().emit(mov);
 			return;
 		}
@@ -92,12 +111,13 @@ impl Board {
 		}
 	}
 
-	pub fn set_can_move(&mut self, can_move: bool) {
-		self.can_move = can_move;
-	}
+	// #############
+	// # PROMOTION #
+	// #############
 
 	pub fn start_promotion(&mut self, logic_pos: logic::Pos, options: &[logic::PieceKind]) {
-		let mut piece = self.board_state.pieces.get(logic_pos).unwrap().piece();
+		let pieces = &self.gamestate.board().pieces;
+		let mut piece = pieces.get(logic_pos).unwrap().piece();
 		let pos = logic_pos_to_local_pos(logic_pos);
 		let vec = match piece.color {
 			logic::PieceColor::White => Vector2::new(0., -40.),
@@ -116,34 +136,79 @@ impl Board {
 	}
 
 	fn finish_promotion(&mut self, choice: logic::PieceKind, pos: logic::Pos) {
-		for mut child in self.promoting_piece_parent.get_children().iter_shared() {
-			child.queue_free();
-		}
+		queue_free_children(&self.promoting_piece_parent);
 		self.signals().do_promote().emit(choice, pos);
 	}
 
-	pub fn set_board_state(&mut self, board: logic::Board) {
-		self.board_state = board;
+	// ######################
+	// # PIECES AND MARKERS #
+	// ######################
+
+	pub fn set_gamestate(&mut self, gamestate: logic::GameState) {
+		self.gamestate = gamestate;
 	}
 
 	pub fn redraw(&mut self) {
-		for mut child in self.piece_parent.get_children().iter_shared() {
-			child.queue_free();
-		}
-		for mut child in self.floating_piece_parent.get_children().iter_shared() {
-			child.queue_free();
-		}
-		for mut child in self.promoting_piece_parent.get_children().iter_shared() {
-			child.queue_free();
+		let pieces = self.base().get_node_as::<Node>("Pieces");
+		for pieces in pieces.get_children().iter_shared() {
+			queue_free_children(&pieces);
 		}
 		self.pieces.clear();
 
-		for piece in self.board_state.pieces.unordered_inst_iter() {
+		let markers = self.base().get_node_as::<Node>("Markers");
+		for markers in markers.get_children().iter_shared() {
+			queue_free_children(&markers);
+		}
+
+		for piece in self.gamestate.board().pieces.unordered_inst_iter() {
 			let mut piece_node = Piece::spawn(piece.piece());
 			self.piece_parent.add_child(&piece_node);
 			piece_node.set_position(logic_pos_to_local_pos(piece.pos()));
 			self.pieces.insert(piece.pos(), piece_node);
 		}
+
+		let active = self.gamestate.board().active_links();
+		let future = self.gamestate.board().future_links();
+		for link in active.iter().chain(future) {
+			let mut marker_node = SquareMarker::spawn(MarkerKind::Link);
+			self.link_marker_parent.add_child(&marker_node);
+			marker_node.set_position(logic_pos_to_local_pos(link.pos));
+		}
+
+		if let Some(mov) = self.gamestate.last_move() {
+			let mut create_marker = |pos| {
+				let mut marker_node = SquareMarker::spawn(MarkerKind::Past);
+				self.past_marker_parent.add_child(&marker_node);
+				marker_node.set_position(logic_pos_to_local_pos(pos));
+			};
+
+			create_marker(mov.from);
+			create_marker(mov.to);
+		}
+	}
+
+	fn create_move_markers(&mut self, from: logic::Pos) {
+		for (to, would_lose) in self.gamestate.get_all_moves_from(from) {
+			// placing Check markers is only a temporary thing to do while we still
+			// don't have checkmate detection
+			let kind = if would_lose {
+				MarkerKind::Check
+			} else {
+				MarkerKind::Move
+			};
+
+			let mut marker_node = SquareMarker::spawn(kind);
+			self.move_marker_parent.add_child(&marker_node);
+			marker_node.set_position(logic_pos_to_local_pos(to));
+		}
+	}
+
+	// ###############
+	// # OTHER STUFF #
+	// ###############
+
+	pub fn set_can_move(&mut self, can_move: bool) {
+		self.can_move = can_move;
 	}
 }
 

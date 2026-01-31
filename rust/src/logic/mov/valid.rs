@@ -110,8 +110,12 @@ pub fn try_valid_regular_move(
 
 			if rules.has(Rule::TakingSwaps) {
 				// doing a swap via this rule still counts as a take,
-				// even though you didnt actually kill any piece
-				is_valid_take = true;
+				// even though you didnt actually kill any piece,
+				// however, you still need to perform a swap for this to count towards validity
+				// (think about what happens during a pawn take to an empty space)
+				if board.pieces.get(mov.to).is_some() {
+					is_valid_take = true;
+				}
 
 				mutable_board = board.into_owned();
 				do_swap_relocation(&mut mutable_board, mov, rules);
