@@ -188,7 +188,7 @@ impl Board {
 	}
 
 	fn create_move_markers(&mut self, from: logic::Pos) {
-		for (to, would_lose) in self.gamestate.get_all_moves_from(from) {
+		for (to, would_lose) in self.gamestate.get_all_moves_from(from, true) {
 			// placing Check markers is only a temporary thing to do while we still
 			// don't have checkmate detection
 			let kind = if would_lose {

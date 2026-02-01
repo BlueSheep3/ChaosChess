@@ -20,6 +20,7 @@ use godot::{
 };
 use rand::RngCore as _;
 use rand_chacha::{ChaCha12Rng, rand_core::SeedableRng as _};
+use std::borrow::Cow::Borrowed;
 
 #[derive(GodotClass)]
 #[class(init, base = Control)]
@@ -106,8 +107,9 @@ impl InGame {
 			.get(mov.from)
 			.map(|p| p.piece().kind);
 
-		match self.gamestate.try_move(mov) {
-			Some(response) => {
+		match logic::try_move(Borrowed(&self.gamestate), mov, true) {
+			Some((gamestate, response, _)) => {
+				self.gamestate = gamestate;
 				let response_str = response_string(&response);
 
 				self.game_history
@@ -115,12 +117,12 @@ impl InGame {
 					.perform_action(PastAction::Move(mov, piece_kind.unwrap()));
 				self.handle_action_response(response);
 
-				godot_print!("A({player}, Mov(\"{mov}\"), {response_str}),");
+				godot_print!("A({player}, Mov(\"{mov}\"), {response_str}, true),");
 			}
 			None => {
 				self.visual_board.bind_mut().redraw();
 
-				godot_print!("A({player}, IllegalMov(\"{mov}\"), New),");
+				godot_print!("A({player}, Mov(\"{mov}\"), New, false),");
 			}
 		}
 	}
@@ -129,36 +131,53 @@ impl InGame {
 		let player = self.actionable_player_letter();
 		let index = index as usize;
 		let prev_rule = self.gamestate.rules().vec[index];
-		let response = self.gamestate.reroll_rule(index);
-		let response_str = response_string(&response);
-		let new_rule = self.gamestate.rules().vec[index];
+		match logic::try_reroll_rule(self.gamestate.clone(), index, true) {
+			Some((gamestate, response)) => {
+				self.gamestate = gamestate;
+				let response_str = response_string(&response);
+				let new_rule = self.gamestate.rules().vec[index];
 
-		self.game_history
-			.bind_mut()
-			.perform_action(PastAction::Reroll {
-				from: prev_rule,
-				to: new_rule,
-			});
-		self.handle_action_response(response);
-		self.rules_list
-			.bind_mut()
-			.update_rule(index, self.gamestate.rules().vec[index]);
+				self.game_history
+					.bind_mut()
+					.perform_action(PastAction::Reroll {
+						from: prev_rule,
+						to: new_rule,
+					});
+				self.handle_action_response(response);
+				self.rules_list
+					.bind_mut()
+					.update_rule(index, self.gamestate.rules().vec[index]);
 
-		let rule = self.gamestate.rules().vec[index];
-		godot_print!("A({player}, ForceRule({index}, {rule:?}), {response_str}),");
+				let rule = self.gamestate.rules().vec[index];
+				godot_print!("A({player}, ForceRule({index}, {rule:?}), {response_str}, true),");
+			}
+
+			None => {
+				let rule = logic::peek_next_rule(&self.gamestate);
+				godot_print!("A({player}, ForceRule({index}, {rule:?}), New, false),");
+			}
+		}
 	}
 
 	fn on_do_promote(&mut self, choice: logic::PieceKind, pos: logic::Pos) {
 		let player = self.actionable_player_letter();
-		let response = self.gamestate.promote(choice);
-		let response_str = response_string(&response);
+		match logic::try_promote(self.gamestate.clone(), choice, true) {
+			Some((gamestate, response)) => {
+				self.gamestate = gamestate;
+				let response_str = response_string(&response);
 
-		self.game_history
-			.bind_mut()
-			.perform_action(PastAction::Promote { pos, choice });
-		self.handle_action_response(response);
+				self.game_history
+					.bind_mut()
+					.perform_action(PastAction::Promote { pos, choice });
+				self.handle_action_response(response);
 
-		godot_print!("A({player}, Promote({choice:?}), {response_str}),");
+				godot_print!("A({player}, Promote({choice:?}), {response_str}, false),");
+			}
+
+			None => {
+				godot_print!("A({player}, Promote({choice:?}), New, false),");
+			}
+		}
 	}
 
 	fn handle_action_response(&mut self, response: ActionResponse) {
@@ -169,13 +188,6 @@ impl InGame {
 				self.game_history
 					.bind_mut()
 					.finish_turn(self.gamestate.get_turn_counter());
-			}
-			ActionResponse::GameEnd { win_color } => {
-				match win_color {
-					Some(color) => godot_print!("{color:?} wins!"),
-					None => godot_print!("Stalemate!"),
-				}
-				// TODO actually trigger some visuals for winning
 			}
 		}
 		self.game_history
@@ -267,7 +279,6 @@ fn response_string(response: &ActionResponse) -> &'static str {
 	match response {
 		ActionResponse::SameTurn => "Same",
 		ActionResponse::NewTurn => "New",
-		ActionResponse::GameEnd { .. } => "End",
 	}
 }
 

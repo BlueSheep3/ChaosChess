@@ -10,7 +10,7 @@ use crate::logic::{
 	pos::Pos,
 	rule::RuleSet,
 };
-use godot::{global::godot_warn, prelude::Vector2i};
+use godot::prelude::Vector2i;
 use std::borrow::Cow::{self, Borrowed, Owned};
 
 pub fn try_valid_move(
@@ -24,7 +24,6 @@ pub fn try_valid_move(
 	// ######################
 
 	if mov.from == mov.to {
-		godot_warn!("tried to perform a mov with mov.from == mov.to\nmov = {mov}");
 		return None;
 	}
 
@@ -193,7 +192,6 @@ pub fn try_valid_regular_move(
 							target.id(),
 							rules,
 						) {
-						println!("took mirrored pos: {mirrored}");
 						board = new_board;
 						win_state = win_state.or(new_win_state);
 						is_valid_take = true;

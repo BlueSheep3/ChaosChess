@@ -13,8 +13,12 @@ pub use self::{
 	rule::{Rule, RuleSet},
 };
 
+use self::mov::MateState;
 use rand_chacha::ChaCha12Rng;
-use std::{borrow::Cow::Borrowed, fmt::Debug};
+use std::{
+	borrow::Cow::{self, Borrowed},
+	fmt::Debug,
+};
 
 pub const BOARD_LEN: usize = 8;
 
@@ -25,6 +29,7 @@ pub struct GameState {
 	// this should only ever be empty temporarily inside some function
 	// implementation in this module, never while using the gamestate from outside.
 	// DO NOT CHANGE ELEMENT 0 DURING A MOVE
+	// you do need to watch out for this being empty inside this module though.
 	actions: Vec<Action>,
 
 	rules: RuleSet,
@@ -37,10 +42,6 @@ pub struct GameState {
 
 	last_move: Option<Move>,
 
-	/// Setting this to `false` will disable all checks of legality of moves.
-	/// (Currently there are no checks for legality, so this doesn't do anything)
-	check_legality: bool,
-
 	max_reroll_counter: usize,
 }
 
@@ -51,7 +52,7 @@ pub enum PlayerColor {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-struct WinState {
+pub struct WinState {
 	// it's possible for both players to lose in the same action,
 	// but not possible for both to win in the same action
 	white_loses: bool,
@@ -110,7 +111,6 @@ pub enum ActionKind {
 pub enum ActionResponse {
 	SameTurn,
 	NewTurn,
-	GameEnd { win_color: Option<PlayerColor> },
 }
 
 impl GameState {
@@ -123,7 +123,6 @@ impl GameState {
 			rng,
 			turn_counter: 0,
 			last_move: None,
-			check_legality: true,
 			max_reroll_counter,
 		}
 	}
@@ -189,86 +188,148 @@ impl GameState {
 		self.turn_counter
 	}
 
-	// ############################ DOING ACTIONS ############################
+	pub fn get_all_moves_from(&self, from: Pos, check_legality: bool) -> Vec<(Pos, bool)> {
+		mov::get_all_moves_from(Borrowed(self), from, check_legality)
+	}
+}
 
-	// does not mutate self, if None is returned
-	pub fn try_move(&mut self, mov: Move) -> Option<ActionResponse> {
-		assert!(matches!(
-			self.current_action().kind,
-			ActionKind::Move { .. }
-		));
+// #################
+// # DOING ACTIONS #
+// #################
 
-		let (win_state, board) = mov::try_move(
-			Borrowed(&self.board),
-			mov,
-			self.get_actionable_player(),
-			&self.rules,
-			self.check_legality,
-		)?;
-		self.board = board;
-		self.last_move = Some(mov);
+pub fn try_move(
+	gamestate: Cow<GameState>,
+	mov: Move,
+	check_legality: bool,
+) -> Option<(GameState, ActionResponse, WinState)> {
+	assert!(matches!(
+		gamestate.current_action().kind,
+		ActionKind::Move { .. }
+	));
 
-		self.actions.remove(0);
+	let player = gamestate.get_actionable_player();
 
-		self.insert_promote_actions_at_front();
+	let (win, board) =
+		mov::try_valid_move(Borrowed(&gamestate.board), mov, player, &gamestate.rules)?;
+	let mut gamestate = gamestate.into_owned();
+	gamestate.board = board;
+	gamestate.last_move = Some(mov);
 
-		Some(self.on_action_finished())
+	gamestate.actions.remove(0);
+	gamestate.insert_promote_actions_at_front();
+
+	let loses = match player {
+		PlayerColor::White if win.white_loses => true,
+		PlayerColor::Black if win.black_loses => true,
+		_ => false,
+	};
+	if check_legality && (loses || mov::was_illegal(Borrowed(&gamestate), player)) {
+		return None;
 	}
 
-	pub fn promote(&mut self, promotion_choice: PieceKind) -> ActionResponse {
-		let Action {
-			player: _,
-			kind: ActionKind::Promote {
-				id_to_promote,
-				pos_to_promote: _,
-				options,
-			},
-		} = self.current_action()
-		else {
-			panic!("tried to promote while the current action was not Promote");
-		};
-		assert!(options.contains(&promotion_choice));
+	let response = gamestate.maybe_goto_next_turn();
+	Some((gamestate, response, win))
+}
 
-		self.board
-			.pieces
-			.by_id_mut(*id_to_promote)
-			.expect("piece to promote should exist")
-			.piece_mut()
-			.kind = promotion_choice;
+pub fn try_promote(
+	mut gamestate: GameState,
+	promotion_choice: PieceKind,
+	check_legality: bool,
+) -> Option<(GameState, ActionResponse)> {
+	let Action {
+		player,
+		kind: ActionKind::Promote {
+			id_to_promote,
+			pos_to_promote: _,
+			options,
+		},
+	} = gamestate.current_action()
+	else {
+		panic!("tried to promote while the current action was not Promote");
+	};
+	assert!(options.contains(&promotion_choice));
 
-		self.actions.remove(0);
-		self.on_action_finished()
+	let player = *player;
+
+	gamestate
+		.board
+		.pieces
+		.by_id_mut(*id_to_promote)
+		.expect("piece to promote should exist")
+		.piece_mut()
+		.kind = promotion_choice;
+
+	gamestate.actions.remove(0);
+
+	if check_legality && mov::was_illegal(Borrowed(&gamestate), player) {
+		return None;
 	}
 
-	pub fn reroll_rule(&mut self, index: usize) -> ActionResponse {
-		assert!(matches!(
-			self.current_action().kind,
-			ActionKind::Reroll { .. }
-		));
+	let response = gamestate.maybe_goto_next_turn();
+	Some((gamestate, response))
+}
 
-		self.rules.reroll_rule(index, &mut self.rng);
-		self.actions.remove(0);
-		self.insert_promote_actions_at_front();
-		self.on_action_finished()
+pub fn try_reroll_rule(
+	mut gamestate: GameState,
+	index: usize,
+	check_legality: bool,
+) -> Option<(GameState, ActionResponse)> {
+	assert!(matches!(
+		gamestate.current_action().kind,
+		ActionKind::Reroll { .. }
+	));
+
+	let player = gamestate.get_actionable_player();
+
+	gamestate.rules.reroll_rule(index, &mut gamestate.rng);
+	gamestate.actions.remove(0);
+	gamestate.insert_promote_actions_at_front();
+
+	if check_legality && mov::was_illegal(Borrowed(&gamestate), player) {
+		return None;
 	}
 
-	// this is used in tests, but the dead_code warning still shows up
-	#[allow(dead_code)]
-	pub fn force_rule(&mut self, index: usize, rule: Rule) -> ActionResponse {
-		assert!(matches!(
-			self.current_action().kind,
-			ActionKind::Reroll { .. }
-		));
+	let response = gamestate.maybe_goto_next_turn();
+	Some((gamestate, response))
+}
 
-		self.rules.vec[index] = rule;
-		self.actions.remove(0);
-		self.insert_promote_actions_at_front();
-		self.on_action_finished()
+pub fn peek_next_rule(gamestate: &GameState) -> Rule {
+	gamestate.rules.peek_next_rule(&gamestate.rng)
+}
+
+// this is used in tests, but the warning still shows up
+#[allow(dead_code)]
+pub fn try_force_rule(
+	mut gamestate: GameState,
+	index: usize,
+	rule: Rule,
+	check_legality: bool,
+) -> Option<(GameState, ActionResponse)> {
+	assert!(matches!(
+		gamestate.current_action().kind,
+		ActionKind::Reroll { .. }
+	));
+
+	let player = gamestate.get_actionable_player();
+
+	gamestate.rules.vec[index] = rule;
+	gamestate.actions.remove(0);
+	gamestate.insert_promote_actions_at_front();
+
+	if check_legality && mov::was_illegal(Borrowed(&gamestate), player) {
+		return None;
 	}
 
-	// #######################################################################
+	let response = gamestate.maybe_goto_next_turn();
+	Some((gamestate, response))
+}
 
-	fn on_action_finished(&mut self) -> ActionResponse {
+// #######################
+// #                     #
+// #######################
+
+impl GameState {
+	fn maybe_goto_next_turn(&mut self) -> ActionResponse {
 		if self.actions.is_empty() {
 			self.board.move_future_links_to_active();
 			self.turn_counter += 1;
@@ -304,14 +365,8 @@ impl GameState {
 		self.actions = promote_actions;
 	}
 
-	pub fn get_all_moves_from(&self, from: Pos) -> Vec<(Pos, bool)> {
-		mov::get_all_moves_from(
-			Borrowed(&self.board),
-			from,
-			self.get_actionable_player(),
-			&self.rules,
-			self.check_legality,
-		)
+	pub fn calculate_actionable_mate_state(&self) -> MateState {
+		mov::calculate_mate_state(Borrowed(self), self.get_actionable_player())
 	}
 }
 

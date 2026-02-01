@@ -3,11 +3,13 @@ mod possible;
 mod types;
 mod valid;
 
+pub use legal::{MateState, calculate_mate_state, is_in_check, was_illegal};
 pub use types::Move;
+pub use valid::try_valid_move;
 
-use super::Pos;
+use super::{GameState, Pos};
 use crate::logic::{
-	BOARD_LEN, PlayerColor, Rule, WinState,
+	BOARD_LEN, PlayerColor, Rule,
 	board::{Board, PieceInst},
 	piece::{PieceColor, PieceKind},
 	rule::RuleSet,
@@ -15,45 +17,26 @@ use crate::logic::{
 use godot::prelude::Vector2i;
 use std::borrow::Cow::{self, Borrowed};
 
-pub fn try_move(
-	board: Cow<Board>,
-	mov: Move,
-	this_player: PlayerColor,
-	rules: &RuleSet,
-	check_legality: bool,
-) -> Option<(WinState, Board)> {
-	if check_legality {
-		// TODO check legality of move
-	}
-
-	valid::try_valid_move(board, mov, this_player, rules)
-}
-
 pub fn get_all_moves_from(
-	board: Cow<Board>,
+	gamestate: Cow<GameState>,
 	from: Pos,
-	this_player: PlayerColor,
-	rules: &RuleSet,
 	check_legality: bool,
 ) -> Vec<(Pos, bool)> {
 	let mut to_positions = Vec::new();
 
+	let this_player = gamestate.get_actionable_player();
+
 	// PERF this is a very lazy approach of just iterating over all positions
 	// you should replace this with something that actually understands how pieces move
 	for to in Pos::all_unordered() {
-		if from == to {
-			continue;
-		}
-
 		let mov = Move::new(from, to);
-		let result = try_move(Borrowed(&board), mov, this_player, rules, check_legality);
+		let result = super::try_move(Borrowed(&gamestate), mov, check_legality);
 
-		let Some((win, _)) = result else { continue };
+		let Some((_, _, win)) = result else { continue };
 
-		// in the final game, all moves that are illegal should not have a marker at all
-		// (meaning this function would return a Vec<Pos>).
-		// However, currently it is nice to have a visual that a move would make you lose,
-		// since you can (for now) perform that move
+		// this system is sticking around a bit for debugging purposes
+		// this should never return true
+		// in the future, this will return true when a move is valid but illegal
 		let would_lose = match this_player {
 			PlayerColor::White if win.white_loses => true,
 			PlayerColor::Black if win.black_loses => true,

@@ -1,8 +1,6 @@
 # Todo
 
 - error information when a move is not possible/valid/legal
-- add reroll at start of turn
-- check promotes after rerolling
 
 
 # Rules
@@ -421,7 +419,7 @@ the king, or they might not.
 However, because white has no valid moves, the old system would never get to black's move,
 meaning the result must be independant of whether black can take the king.
 Intuitively if black can take the king it should be checkmate, and stalemate otherwise.
-This presents to different options for a system that must return the same result in both scenarios.
+This presents 2 different options for a system that must return the same result in both scenarios.
 
 stalemate has priority over checkmate
 TODO explain why

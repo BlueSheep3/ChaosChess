@@ -36,6 +36,10 @@ impl RuleSet {
 		let new_rule = get_random_rule_not_in_ruleset(self, Some(prev_rule), rng);
 		self.vec.insert(index, new_rule);
 	}
+
+	pub fn peek_next_rule(&self, rng: &ChaCha12Rng) -> Rule {
+		get_random_rule_not_in_ruleset(self, None, &mut rng.clone())
+	}
 }
 
 fn get_random_rule_not_in_ruleset(
