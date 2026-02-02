@@ -185,6 +185,23 @@ impl Board {
 			create_marker(mov.from);
 			create_marker(mov.to);
 		}
+
+		if self.gamestate.is_in_check() {
+			// TODO this currently always places the check marker at the king (or nowhere),
+			// when in reality, the reason for being in check may be much more complicated.
+			// currently, there is no way to look inside the `is_in_check` process to see
+			// why you are in check, so this is just a temporary solution.
+			for p in self.gamestate.board().pieces.unordered_inst_iter() {
+				let piece = p.piece();
+				if piece.kind == logic::PieceKind::King
+					&& piece.color.into_player_color() == self.gamestate.get_actionable_player()
+				{
+					let mut marker_node = SquareMarker::spawn(MarkerKind::Check);
+					self.check_marker_parent.add_child(&marker_node);
+					marker_node.set_position(logic_pos_to_local_pos(p.pos()));
+				}
+			}
+		}
 	}
 
 	fn create_move_markers(&mut self, from: logic::Pos) {

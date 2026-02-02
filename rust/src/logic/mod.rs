@@ -7,13 +7,12 @@ mod tests;
 
 pub use self::{
 	board::Board,
-	mov::Move,
+	mov::{MateState, Move},
 	piece::{Piece, PieceColor, PieceKind},
 	pos::Pos,
 	rule::{Rule, RuleSet},
 };
 
-use self::mov::MateState;
 use rand_chacha::ChaCha12Rng;
 use std::{
 	borrow::Cow::{self, Borrowed},
@@ -51,6 +50,15 @@ pub enum PlayerColor {
 	Black,
 }
 
+impl PlayerColor {
+	pub fn opposite(self) -> Self {
+		match self {
+			Self::White => Self::Black,
+			Self::Black => Self::White,
+		}
+	}
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct WinState {
 	// it's possible for both players to lose in the same action,
@@ -71,6 +79,13 @@ impl WinState {
 		Self {
 			white_loses: self.white_loses || rhs.white_loses,
 			black_loses: self.black_loses || rhs.black_loses,
+		}
+	}
+
+	fn loses(self, player: PlayerColor) -> bool {
+		match player {
+			PlayerColor::White => self.white_loses,
+			PlayerColor::Black => self.black_loses,
 		}
 	}
 }
@@ -218,12 +233,7 @@ pub fn try_move(
 	gamestate.actions.remove(0);
 	gamestate.insert_promote_actions_at_front();
 
-	let loses = match player {
-		PlayerColor::White if win.white_loses => true,
-		PlayerColor::Black if win.black_loses => true,
-		_ => false,
-	};
-	if check_legality && (loses || mov::was_illegal(Borrowed(&gamestate), player)) {
+	if check_legality && (win.loses(player) || mov::was_illegal(Borrowed(&gamestate), player)) {
 		return None;
 	}
 
@@ -363,6 +373,10 @@ impl GameState {
 			.collect::<Vec<_>>();
 		promote_actions.append(&mut self.actions);
 		self.actions = promote_actions;
+	}
+
+	pub fn is_in_check(&self) -> bool {
+		mov::is_in_check(Borrowed(self), self.get_actionable_player())
 	}
 
 	pub fn calculate_actionable_mate_state(&self) -> MateState {

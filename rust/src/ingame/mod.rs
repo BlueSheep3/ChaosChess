@@ -41,6 +41,9 @@ struct InGame {
 	#[export]
 	black_reroll_counter: OnEditor<Gd<Label>>,
 
+	#[export]
+	game_end_label: OnEditor<Gd<Label>>,
+
 	// dummy empty gamestate
 	#[init(val = GameState::new(
 		Board::new_empty(),
@@ -72,7 +75,7 @@ impl IControl for InGame {
 		connect_signal!(self.rules_list, reroll_rule, self, Self::on_reroll_rule);
 
 		self.update_turn_panels();
-		self.update_which_action_can_be_done();
+		self.update_which_action_can_be_done_respecting_mate();
 
 		let mut history = self.game_history.bind_mut();
 		history.finish_turn(0);
@@ -87,9 +90,18 @@ impl IControl for InGame {
 	fn input(&mut self, event: Gd<InputEvent>) {
 		match_class! { event,
 			key @ InputEventKey => {
-				if key.is_pressed() && key.get_keycode() == Key::F {
+				if !key.is_pressed() {
+					return;
+				}
+				if key.get_keycode() == Key::F {
 					let fen = self.gamestate.board().pieces.to_fen();
 					godot_print!("F(\"{fen}\"),");
+				} else if key.get_keycode() == Key::C {
+					let is_in_check = self.gamestate.is_in_check();
+					godot_print!("C({is_in_check}),");
+				} else if key.get_keycode() == Key::M {
+					let mate_state = self.gamestate.calculate_actionable_mate_state();
+					godot_print!("M(MateState::{mate_state:?}),");
 				}
 			},
 		}
@@ -199,7 +211,36 @@ impl InGame {
 		bind.redraw();
 		drop(bind);
 
-		self.update_which_action_can_be_done();
+		self.update_which_action_can_be_done_respecting_mate();
+	}
+
+	fn update_which_action_can_be_done_respecting_mate(&mut self) {
+		match self.gamestate.calculate_actionable_mate_state() {
+			logic::MateState::None => {
+				// this must only be done when not in checkmate/stalemate,
+				// because this may trigger a promotion, which cannot be
+				// cancelled as easily as the others
+				self.update_which_action_can_be_done();
+			}
+			logic::MateState::Checkmate => {
+				// disable all input methods
+				self.visual_board.bind_mut().set_can_move(false);
+				self.rules_list.bind_mut().set_can_reroll(false);
+
+				// set game end text
+				let player = self.gamestate.get_actionable_player().opposite();
+				self.game_end_label
+					.set_text(&format!("{player:?} wins by Checkmate!"));
+			}
+			logic::MateState::Stalemate => {
+				// disable all input methods
+				self.visual_board.bind_mut().set_can_move(false);
+				self.rules_list.bind_mut().set_can_reroll(false);
+
+				// set game end text
+				self.game_end_label.set_text("Stalemate!");
+			}
+		}
 	}
 
 	fn update_which_action_can_be_done(&mut self) {

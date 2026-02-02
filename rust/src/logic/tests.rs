@@ -14,18 +14,26 @@ use std::{
 	str::FromStr as _,
 };
 
+// FIXME all the tests in this entire module that check legality, which also depend
+// on a specific rule being rolled next, will currently not work correctly,
+// becuase the rule reroll only gives the same rule with the same seed, if there are
+// also the same number of rules in the game, which may change with updates.
+
 // ####################################
 // # ACTION SEQUENCE TESTING FUNCTION #
 // ####################################
 
+#[allow(clippy::enum_variant_names)]
 #[derive(Debug)]
 enum Check {
 	Action(PlayerColor, ActionInfo, ActionResponse, bool),
 	Fen(&'static str),
+	Mate(MateState),
+	Check(bool),
 	// Some games were played before legality checks were a thing,
 	// so i just disable the legality checks as soon as it becomes relevant.
 	// The start of these games are still checked though.
-	DisableLegalityChecks,
+	CheckLegality(bool),
 }
 
 #[derive(Debug)]
@@ -74,8 +82,14 @@ fn action_sequence(
 			Check::Fen(fen) => {
 				assert_eq!(gamestate.board.pieces.to_fen(), *fen);
 			}
-			Check::DisableLegalityChecks => {
-				check_legality = false;
+			Check::Mate(m) => {
+				assert_eq!(gamestate.calculate_actionable_mate_state(), *m);
+			}
+			Check::Check(c) => {
+				assert_eq!(gamestate.is_in_check(), *c);
+			}
+			Check::CheckLegality(c) => {
+				check_legality = *c;
 			}
 		}
 	}
@@ -113,10 +127,12 @@ fn do_action(
 
 use ActionInfo::*;
 use ActionResponse::{NewTurn as New, SameTurn as Same};
-use Check::{Action as A, DisableLegalityChecks, Fen as F};
+use Check::{Action as A, Check as C, CheckLegality, Fen as F, Mate as M};
 use PieceKind::*;
 use PlayerColor::{Black as B, White as W};
 use Rule::*;
+
+use super::MateState;
 
 const STANDARD: &str = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR";
 
@@ -462,7 +478,133 @@ fn pawns_cannot_take_empty_during_swap_rule() {
 	);
 }
 
-// TODO a bunch of tests concerning legality
+#[test]
+fn backrank_checkmate() {
+	action_sequence(
+		("k7/pp6/8/8/8/8/8/7R", 5, 0, true),
+		&[],
+		Box::new([
+			A(W, Mov("h1h8"), New, true), // move rook to last rank
+			M(MateState::Checkmate),
+		]),
+	);
+}
+
+#[test]
+fn boxed_in_stalemate_or_checkmate() {
+	// if the king is boxed in and can't move, it's a stalemate
+	action_sequence(
+		("Kp6/PP6/8/8/8/8/8/7k", 5, 0, true),
+		&[ImmortalPawns],
+		Box::new([
+			C(false), // the king is not being attacked by anything
+			M(MateState::Stalemate),
+		]),
+	);
+
+	// however, if there is a knight, which could attack it, it's a checkmate
+	action_sequence(
+		("Kp6/PP6/1n6/8/8/8/8/7k", 5, 0, true),
+		&[ImmortalPawns],
+		Box::new([
+			C(true), // the knight could attack the king
+			M(MateState::Checkmate),
+		]),
+	);
+}
+
+#[test]
+fn checkmate_due_to_forced_promotion() {
+	action_sequence(
+		("7!r/!P7/8/8/8/8/PP6/!K!P6", 5, 0, true),
+		&[RankMirroredTakes, ImmortalPawns],
+		Box::new([
+			// despite ImmortalPawns, the pawn cannot block the attack,
+			// because it will be forced to promote
+			M(MateState::Checkmate),
+		]),
+	);
+
+	action_sequence(
+		("7!r/!P7/8/8/8/8/PP6/!K!P6", 5, 0, true),
+		&[RankMirroredTakes, NoTakeSameValue],
+		Box::new([
+			M(MateState::None),
+			A(W, Mov("a7a8"), Same, true), // move pawn to promotion rank
+			// you cannot promote to queen because the rook would still be able to take
+			A(W, Promote(Queen), New, false),
+			// promoting to rook will block the attack due to NoTakeSameValue
+			A(W, Promote(Rook), New, true),
+		]),
+	);
+}
+
+#[test]
+fn no_check_due_to_reroll() {
+	// i think the behaviour showcased in this test is a little unintuitive,
+	// but im not sure how to make this follow intuition.
+	// something about allowing doing nothing for a reroll, but only for being in check?
+	// just know that, at some point, you might not want this test to pass anymore.
+
+	action_sequence(
+		// note that max_reroll is 1
+		("r7/8/8/8/8/8/7P/7!K", 1, 0, true),
+		&[ImmortalPawns, SwapRBMoves, KingCantTake], // only SwapRBMoves is relevant
+		Box::new([
+			// the king is not in check because white will reroll after this move,
+			// which means they can remove SwapRBMoves, even if they don't move away
+			C(false),
+			A(W, Mov("h2h4"), Same, true), // idle move
+			// rerolling a different rule is illegal
+			A(W, ForceRule(0, BishopOneCardinal), New, false),
+			A(W, ForceRule(1, BishopOneCardinal), New, true),
+		]),
+	);
+
+	action_sequence(
+		// note that max_reroll is now 5
+		("r7/8/8/8/8/8/7P/7!K", 5, 0, true),
+		&[ImmortalPawns, SwapRBMoves, KingCantTake], // only SwapRBMoves is relevant
+		Box::new([
+			// now white cannot reroll immediately after the move, so they are in check
+			C(true),
+			A(W, Mov("h2h4"), Same, false), // the idle move is now illegal
+		]),
+	);
+}
+
+#[test]
+fn stalemate_while_in_check_via_double_move() {
+	// the king is surrounded by the rook's attacks.
+	// the rook on a4 has the king in sight.
+	// however, this is a stalemate, not a checkmate, because white has 2 moves
+	// this turn, meaning they could move the pawn up by 1, blocking the rook,
+	// which then puts them into a situation where it would clearly be stalemate.
+
+	// the first iteration of this loop also shows that you can temporarily
+	// walk into check to then would out of check in your next move.
+	// because of that it's neither stalemate nor checkmate
+
+	for (fen, mate) in [
+		("5r2/8/8/7r/r3K3/3!P3r/8/8", MateState::None),
+		("2rr1rr1/8/7r/7r/r3K3/3!P3r/7r/8", MateState::Stalemate),
+	] {
+		let mut gamestate = GameState::new(
+			Board::from_pieces(Pieces::from_fen(fen).unwrap()),
+			5,
+			RuleSet::from_vec(Vec::new()),
+			ChaCha12Rng::seed_from_u64(0),
+		);
+		gamestate.actions.push(super::Action {
+			player: W,
+			kind: super::ActionKind::Move {
+				added_on_turn_start: false,
+			},
+		});
+		assert!(gamestate.is_in_check());
+		assert_eq!(gamestate.calculate_actionable_mate_state(), mate);
+	}
+}
 
 // ##############
 // # LONG TESTS #
@@ -636,7 +778,7 @@ fn long_game1() {
 			A(W, ForceRule(0, BishopOneCardinal), New, true),
 			A(B, Mov("d6c6"), New, true),
 			A(W, Mov("d8c7"), New, true),
-			DisableLegalityChecks,
+			CheckLegality(false),
 			A(B, Mov("c6e6"), New, true),
 			A(W, Mov("c7c6"), New, true),
 			F("8/7p/!p1!Q!r4/1!p!p!N!n!p2/4!P1!P1/5!P2/PPP1!K2P/3!R4"),
@@ -732,7 +874,7 @@ fn long_game2() {
 			A(B, Mov("c3f3"), New, true),
 			A(W, Mov("f2e2"), New, true),
 			A(B, Mov("g4g3"), New, true),
-			DisableLegalityChecks,
+			CheckLegality(false),
 			A(W, Mov("d6d8"), Same, true),
 			A(W, ForceRule(2, EnPassantableStraights), New, true),
 			A(B, Mov("e8e7"), New, true),
@@ -800,7 +942,7 @@ fn long_game3() {
 			A(W, Mov("a1d1"), New, true),
 			A(B, Mov("f4g2"), New, true),
 			A(W, Mov("f1g2"), New, false),
-			DisableLegalityChecks,
+			CheckLegality(false),
 			A(W, Mov("e1d2"), New, true),
 			A(B, Mov("e6d7"), New, true),
 			F("r3kb1r/pp1!b1ppp/2!p!p1!n2/4!p3/!Q1!P!P!P1!N1/4!B!N2/PP3P!nP/3!R1B1R"),
@@ -906,7 +1048,7 @@ fn long_game4() {
 			A(W, Mov("b5d3"), New, true),
 			A(B, Mov("e7e5"), New, true),
 			A(W, Mov("f4e5"), Same, true),
-			DisableLegalityChecks,
+			CheckLegality(false),
 			A(W, ForceRule(1, RankMirroredTakes), New, true),
 			A(B, Mov("g7h7"), New, true),
 			A(W, Mov("e5e6"), New, true),

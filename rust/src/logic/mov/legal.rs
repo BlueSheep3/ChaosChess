@@ -24,20 +24,17 @@ pub fn was_illegal(gamestate: Cow<GameState>, player: PlayerColor) -> bool {
 }
 
 pub fn calculate_mate_state(gamestate: Cow<GameState>, player: PlayerColor) -> MateState {
-	// this currently uses a lazy approach where we do 2 separate minmax passes,
+	// PERF this currently uses a lazy approach where we do 2 separate minmax passes,
 	// but since these have a lot in common, there is definitely a way to combine them into 1
 
-	// When checking for a stalemate we have more options than when checking for a checkmate,
-	// because the current player can choose to do nothing during a move action.
-	// Therefore, if we are in stalemate we are guaranteed to also be in checkmate.
-	// So to make stalemates possible they must take priority over checkmates.
-
-	// FIXME this priority must be incorrect, but i can't see why the above reasoning is wrong
-
-	if minmax(Borrowed(&gamestate), player, MinMaxProps::MaySkipMove, 2) {
-		MateState::Stalemate
-	} else if minmax(gamestate, player, MinMaxProps::Normal, 2) {
-		MateState::Checkmate
+	// if you would lose under regular optimal gameplay, the game must end
+	if minmax(Borrowed(&gamestate), player, MinMaxProps::Normal, 2) {
+		// however, if you could survive when allowing you to skip moves, then it's a stalemate
+		if !minmax(gamestate, player, MinMaxProps::MaySkipMove, 2) {
+			MateState::Stalemate
+		} else {
+			MateState::Checkmate
+		}
 	} else {
 		MateState::None
 	}
@@ -79,6 +76,7 @@ fn minmax(
 		} => {
 			// this represents what kind of things you are allowed to do in this action
 			let (normal, skip) = match props {
+				_ if !is_this_player => (true, false),
 				MinMaxProps::Normal => (true, false),
 				MinMaxProps::MaySkipMove => (true, true),
 				MinMaxProps::MustSkipMove => (false, true),
@@ -93,14 +91,8 @@ fn minmax(
 					let (gamestate, response, win) =
 						logic::try_move(Borrowed(&*gamestate), mov, false)?;
 
-					match player {
-						PlayerColor::White if win.white_loses => {
-							return Some(true);
-						}
-						PlayerColor::Black if win.black_loses => {
-							return Some(true);
-						}
-						_ => (),
+					if win.loses(player) {
+						return Some(true);
 					}
 
 					finish_and_recurse(gamestate, player, props, remaining_turns, response)
@@ -111,7 +103,15 @@ fn minmax(
 			};
 
 			let skip = if skip {
-				Some(minmax(Borrowed(&gamestate), player, props, remaining_turns))
+				let mut gamestate = gamestate.clone().into_owned();
+				gamestate.actions.remove(0);
+				let response = gamestate.maybe_goto_next_turn();
+				let rem = if matches!(response, ActionResponse::NewTurn) {
+					remaining_turns - 1
+				} else {
+					remaining_turns
+				};
+				Some(minmax(Owned(gamestate), player, props, rem))
 			} else {
 				None
 			};

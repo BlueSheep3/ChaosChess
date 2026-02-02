@@ -1,4 +1,4 @@
-[gd_scene load_steps=6 format=3 uid="uid://c4ka65sxv13pw"]
+[gd_scene load_steps=7 format=3 uid="uid://c4ka65sxv13pw"]
 
 [ext_resource type="PackedScene" uid="uid://bcb46js3lnqwg" path="res://scenes/board.tscn" id="1_7nptk"]
 [ext_resource type="Texture2D" uid="uid://yg0wclidjf6q" path="res://sprites/pieces/white_king.png" id="2_5gm6p"]
@@ -6,13 +6,22 @@
 [ext_resource type="Texture2D" uid="uid://5cncowuvsylg" path="res://sprites/pieces/black_king.png" id="3_cela1"]
 [ext_resource type="Theme" uid="uid://3hrixjyc3qa" path="res://themes/black_turn_panel_inactive.tres" id="4_or4b6"]
 
-[node name="InGame" type="InGame" node_paths=PackedStringArray("rules_list", "game_history", "white_turn_panel", "black_turn_panel", "white_reroll_counter", "black_reroll_counter")]
+[sub_resource type="LabelSettings" id="LabelSettings_cela1"]
+font_size = 23
+outline_size = 5
+outline_color = Color(0, 0, 0, 1)
+shadow_size = 3
+shadow_color = Color(0, 0, 0, 0.32156864)
+shadow_offset = Vector2(2, 2)
+
+[node name="InGame" type="InGame" node_paths=PackedStringArray("rules_list", "game_history", "white_turn_panel", "black_turn_panel", "white_reroll_counter", "black_reroll_counter", "game_end_label")]
 rules_list = NodePath("MarginContainer/AspectRatioContainer/HBoxContainer/LeftPanel/MarginContainer/VBoxContainer/RulesList")
 game_history = NodePath("MarginContainer/AspectRatioContainer/HBoxContainer/RightPanel/MarginContainer/VBoxContainer/GameHistory")
 white_turn_panel = NodePath("MarginContainer/AspectRatioContainer/HBoxContainer/LeftPanel/MarginContainer/VBoxContainer/HBoxContainer/WhitePanel")
 black_turn_panel = NodePath("MarginContainer/AspectRatioContainer/HBoxContainer/LeftPanel/MarginContainer/VBoxContainer/HBoxContainer/BlackPanel")
 white_reroll_counter = NodePath("MarginContainer/AspectRatioContainer/HBoxContainer/LeftPanel/MarginContainer/VBoxContainer/HBoxContainer/WhitePanel/HBoxContainer/Label")
 black_reroll_counter = NodePath("MarginContainer/AspectRatioContainer/HBoxContainer/LeftPanel/MarginContainer/VBoxContainer/HBoxContainer/BlackPanel/HBoxContainer/Label")
+game_end_label = NodePath("MarginContainer/AspectRatioContainer/HBoxContainer/Middle/MateLabel")
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
@@ -139,6 +148,11 @@ layout_mode = 2
 
 [node name="RemoteTransform2D" type="RemoteTransform2D" parent="MarginContainer/AspectRatioContainer/HBoxContainer/Middle/Control"]
 remote_path = NodePath("../../../../../../Board")
+
+[node name="MateLabel" type="Label" parent="MarginContainer/AspectRatioContainer/HBoxContainer/Middle"]
+layout_mode = 2
+label_settings = SubResource("LabelSettings_cela1")
+horizontal_alignment = 1
 
 [node name="RightPanel" type="PanelContainer" parent="MarginContainer/AspectRatioContainer/HBoxContainer"]
 layout_mode = 2

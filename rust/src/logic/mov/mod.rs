@@ -9,7 +9,7 @@ pub use valid::try_valid_move;
 
 use super::{GameState, Pos};
 use crate::logic::{
-	BOARD_LEN, PlayerColor, Rule,
+	BOARD_LEN, Rule,
 	board::{Board, PieceInst},
 	piece::{PieceColor, PieceKind},
 	rule::RuleSet,
@@ -34,16 +34,11 @@ pub fn get_all_moves_from(
 
 		let Some((_, _, win)) = result else { continue };
 
-		// this system is sticking around a bit for debugging purposes
-		// this should never return true
-		// in the future, this will return true when a move is valid but illegal
-		let would_lose = match this_player {
-			PlayerColor::White if win.white_loses => true,
-			PlayerColor::Black if win.black_loses => true,
-			_ => false,
-		};
+		// In the future, you should return moves which are valid but illegal
+		// with the second part of the pair being true.
+		// That way, those moves can be displayed red.
 
-		to_positions.push((to, would_lose));
+		to_positions.push((to, win.loses(this_player)));
 	}
 
 	to_positions
