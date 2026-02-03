@@ -130,6 +130,7 @@ pub enum ActionResponse {
 
 impl GameState {
 	pub fn new(board: Board, max_reroll_counter: usize, rules: RuleSet, rng: ChaCha12Rng) -> Self {
+		debug_assert!(max_reroll_counter != 0);
 		let actions = get_new_turn_actions(PlayerColor::White, &rules, 0, max_reroll_counter);
 		Self {
 			board,
@@ -148,7 +149,10 @@ impl GameState {
 		mut rng: ChaCha12Rng,
 	) -> Self {
 		let board = Board::new_standard();
-		let rules = RuleSet::new(rules_count, &mut rng);
+		// in the future, you might want to pass in something else here,
+		// to let the player decide which rules should be enabled/disabled.
+		// (you can also pass in !0 here. that will do the same thing)
+		let rules = RuleSet::new(rules_count, &mut rng, RuleSet::ALL_CURRENT_ENABLED);
 		Self::new(board, max_reroll_counter, rules, rng)
 	}
 
@@ -400,8 +404,9 @@ fn get_new_turn_actions(
 
 	if rules.count() != 0 {
 		let wrapped_turn_counter = turn_counter % (2 * max_reroll_counter);
-		if wrapped_turn_counter == (2 * max_reroll_counter) - 2
-			|| wrapped_turn_counter == max_reroll_counter / 2 + 1
+		if max_reroll_counter == 1
+			|| wrapped_turn_counter == (2 * max_reroll_counter) - 2
+			|| wrapped_turn_counter == (max_reroll_counter / 2 * 2) - 1
 		{
 			actions.push(Action::new(
 				current_turn,

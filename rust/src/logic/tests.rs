@@ -39,23 +39,55 @@ enum Check {
 #[derive(Debug)]
 enum ActionInfo {
 	Mov(&'static str),
-	#[allow(dead_code)]
-	Reroll(usize),
+	Reroll(usize, Rule),
 	ForceRule(usize, Rule),
 	Promote(PieceKind),
 }
 
 fn action_sequence(
-	(fen, max_reroll, seed, mut check_legality): (&str, usize, u64, bool),
+	(fen, max_reroll, seed, enabled_rules, mut check_legality): (&str, usize, u64, u128, bool),
 	rules: &[Rule],
 	checks: Box<[Check]>,
 ) -> GameState {
 	let mut gamestate = GameState::new(
 		Board::from_pieces(Pieces::from_fen(fen).unwrap()),
 		max_reroll,
-		RuleSet::from_vec(rules.to_vec()),
-		ChaCha12Rng::seed_from_u64(seed),
+		RuleSet::from_parts(rules.to_vec(), enabled_rules),
+		ChaCha12Rng::seed_from_u64(seed), // this is not mutated by GameState::new
 	);
+
+	// seed == 0 is a special case where you don't care about what rules the rng would actually roll
+	if seed != 0 {
+		// simulate the rule creation to get the same rng state
+		// and check whether these rules are correct
+		let random_rules = RuleSet::new(rules.len(), &mut gamestate.rng, enabled_rules);
+		assert_eq!(random_rules.vec, rules);
+	}
+	for rule in &gamestate.rules.vec {
+		assert!(
+			gamestate.rules.is_enabled(*rule),
+			"{rule:?} should be enabled, but isn't"
+		);
+	}
+
+	// the forced rules must be established before they actually get rolled,
+	// because a checkmate may depend on a specific rule being rerolled in the next turn
+	for check in &checks {
+		let Check::Action(_, action, _, should_succeed) = check else {
+			continue;
+		};
+		if !should_succeed {
+			continue;
+		}
+		let ActionInfo::ForceRule(_, rule) = action else {
+			continue;
+		};
+		gamestate.rules.forced_rules.push(*rule);
+		assert!(
+			gamestate.rules.is_enabled(*rule),
+			"{rule:?} should be enabled, but isn't"
+		);
+	}
 
 	for (i, check) in checks.into_iter().enumerate() {
 		match &check {
@@ -86,7 +118,7 @@ fn action_sequence(
 				assert_eq!(gamestate.calculate_actionable_mate_state(), *m);
 			}
 			Check::Check(c) => {
-				assert_eq!(gamestate.is_in_check(), *c);
+				assert_eq!(gamestate.is_in_check(), *c, "check mismatch");
 			}
 			Check::CheckLegality(c) => {
 				check_legality = *c;
@@ -109,7 +141,8 @@ fn do_action(
 			let (gamestate, response, _) = super::try_move(gamestate, mov, check_legality)?;
 			Some((gamestate, response))
 		}
-		ActionInfo::Reroll(index) => {
+		ActionInfo::Reroll(index, rule) => {
+			assert_eq!(super::peek_next_rule(&gamestate), *rule);
 			super::try_reroll_rule(gamestate.into_owned(), *index, check_legality)
 		}
 		ActionInfo::ForceRule(index, rule) => {
@@ -175,7 +208,7 @@ fn pieces_parse_fen() {
 #[test]
 fn basic_pawn_moves() {
 	action_sequence(
-		(STANDARD, 4, 0, true),
+		(STANDARD, 4, 0, 1, true),
 		&[],
 		Box::new([
 			A(W, Mov("d2d4"), New, true),
@@ -191,7 +224,7 @@ fn basic_pawn_moves() {
 #[test]
 fn standard_to_en_passant_and_castle() {
 	action_sequence(
-		(STANDARD, 4, 0, true),
+		(STANDARD, 4, 0, 1, true),
 		&[],
 		Box::new([
 			A(W, Mov("c2c4"), New, true), // start pawns advanture
@@ -212,12 +245,12 @@ fn standard_to_en_passant_and_castle() {
 #[test]
 fn immortal_en_passant() {
 	action_sequence(
-		("8/8/8/2p5/8/1P6/8/8", 4, 0, true),
+		("8/8/8/2p5/8/1P6/8/8", 4, 0, 1, true),
 		&[],
 		Box::new([A(W, Mov("b3b5"), New, true), A(B, Mov("c5b4"), New, true)]),
 	);
 	action_sequence(
-		("8/8/8/2p5/8/1P6/8/8", 4, 0, true),
+		("8/8/8/2p5/8/1P6/8/8", 4, 0, 1, true),
 		&[ImmortalPawns],
 		Box::new([A(W, Mov("b3b5"), New, true), A(B, Mov("c5b4"), New, false)]),
 	);
@@ -226,7 +259,7 @@ fn immortal_en_passant() {
 #[test]
 fn long_castle() {
 	action_sequence(
-		("8/8/8/K6R/8/8/8/8", 4, 0, true),
+		("8/8/8/K6R/8/8/8/8", 4, 0, 1, true),
 		&[],
 		Box::new([
 			A(W, Mov("a5c5"), New, true), //
@@ -238,7 +271,7 @@ fn long_castle() {
 #[test]
 fn short_castle() {
 	action_sequence(
-		("8/8/8/K1R5/8/8/8/8", 4, 0, true),
+		("8/8/8/K1R5/8/8/8/8", 4, 0, 1, true),
 		&[],
 		Box::new([
 			A(W, Mov("a5c5"), New, true), //
@@ -250,7 +283,7 @@ fn short_castle() {
 #[test]
 fn very_short_castle() {
 	action_sequence(
-		("8/8/8/KR6/8/8/8/8", 4, 0, true),
+		("8/8/8/KR6/8/8/8/8", 4, 0, 1, true),
 		&[],
 		Box::new([
 			A(W, Mov("a5c5"), New, true), //
@@ -262,7 +295,7 @@ fn very_short_castle() {
 #[test]
 fn cant_take_castle() {
 	action_sequence(
-		("8/8/8/8/8/8/5!k2/R3K3", 4, 0, false),
+		("8/8/8/8/8/8/5!k2/R3K3", 4, 0, 1, false),
 		&[],
 		Box::new([
 			A(W, Mov("e1c1"), New, true),
@@ -271,7 +304,7 @@ fn cant_take_castle() {
 		]),
 	);
 	action_sequence(
-		("8/8/8/8/8/8/5!k2/R3K3", 4, 0, false),
+		("8/8/8/8/8/8/5!k2/R3K3", 4, 0, 1 << 4, false),
 		&[NoTakeSameValue],
 		Box::new([
 			A(W, Mov("e1c1"), New, true),
@@ -284,7 +317,7 @@ fn cant_take_castle() {
 #[test]
 fn knight_straight_jumping_teleport() {
 	action_sequence(
-		("7k/4n3/5R2/8/8/2N2P4/6K1/8", 5, 0, true),
+		("7k/4n3/5R2/8/8/2N2P4/6K1/8", 5, 0, 1 << 13, true),
 		&[TeleportingKnight],
 		Box::new([
 			A(W, Mov("c3g3"), New, true), // knight through pawn to the right
@@ -296,7 +329,7 @@ fn knight_straight_jumping_teleport() {
 #[test]
 fn en_passant_trail_during_castle() {
 	action_sequence(
-		("8/8/8/8/8/8/!p7/R3K3", 5, 0, true),
+		("8/8/8/8/8/8/!p7/R3K3", 5, 0, 1 << 7, true),
 		&[EnPassantableStraights],
 		Box::new([
 			A(W, Mov("e1c1"), New, true),  // castle queen side
@@ -310,7 +343,7 @@ fn en_passant_trail_during_castle() {
 #[test]
 fn swap_rule_and_en_passant() {
 	action_sequence(
-		("r7/8/1p6/8/8/8/8/R7", 5, 0, true),
+		("r7/8/1p6/8/8/8/8/R7", 5, 0, 0xffff, true),
 		&[TakingSwaps, EnPassantableStraights],
 		Box::new([
 			A(W, Mov("a1a8"), New, true), // white rook swaps with black rook
@@ -324,7 +357,7 @@ fn swap_rule_and_en_passant() {
 #[test]
 fn cant_swap_take_if_same_value() {
 	action_sequence(
-		("8/8/8/4!b3/8/3N4/8/8", 5, 0, true),
+		("8/8/8/4!b3/8/3N4/8/8", 5, 0, 1 << 14, true),
 		&[TakingSwaps],
 		Box::new([
 			A(W, Mov("d3e5"), New, true), // knight can swap with bishop
@@ -332,7 +365,7 @@ fn cant_swap_take_if_same_value() {
 		]),
 	);
 	action_sequence(
-		("8/8/8/4!b3/8/3N4/8/8", 5, 0, true),
+		("8/8/8/4!b3/8/3N4/8/8", 5, 0, 0xffff, true),
 		&[TakingSwaps, NoTakeSameValue],
 		Box::new([
 			A(W, Mov("d3e5"), New, false), // knight cannot swap, because they have the same value
@@ -343,7 +376,7 @@ fn cant_swap_take_if_same_value() {
 #[test]
 fn promote_during_opponents_turn() {
 	action_sequence(
-		("8/1p6/8/8/8/8/8/1R6", 1, 0, true),
+		("8/1p6/8/8/8/8/8/1R6", 1, 0, 0xffff, true),
 		&[TakingSwaps],
 		Box::new([
 			A(W, Mov("b1b7"), Same, true),    // rook swaps with pawn
@@ -359,7 +392,7 @@ fn promote_during_opponents_turn() {
 #[test]
 fn intimidated_castle() {
 	action_sequence(
-		("p7/8/8/8/4P3/8/PPPP1PPP/R3K3", 5, 0, true),
+		("p7/8/8/8/4P3/8/PPPP1PPP/R3K3", 5, 0, 0x840, true),
 		&[NoMoveWithPieceInFront],
 		Box::new([
 			A(W, Mov("e1c1"), New, false), // pawn is in front of rook, which would castle with king
@@ -370,7 +403,7 @@ fn intimidated_castle() {
 		]),
 	);
 	action_sequence(
-		("p7/8/8/8/4P3/8/PPPP1PPP/3RK3", 5, 0, true),
+		("p7/8/8/8/4P3/8/PPPP1PPP/3RK3", 5, 0, 0x840, true),
 		&[NoMoveWithPieceInFront],
 		Box::new([
 			A(W, Mov("e1c1"), New, true), // the rook doesnt have to move for this castle, so it works
@@ -382,7 +415,7 @@ fn intimidated_castle() {
 #[test]
 fn double_mirrored() {
 	action_sequence(
-		("r6r/8/8/8/8/8/1B6/r6r", 5, 0, true),
+		("r6r/8/8/8/8/8/1B6/r6r", 5, 0, 0xf0000, true),
 		&[RankMirroredTakes, FileMirroredTakes],
 		Box::new([
 			A(W, Mov("b2a1"), New, true),
@@ -396,7 +429,7 @@ fn double_mirrored() {
 #[test]
 fn mirrored_pawn_take() {
 	action_sequence(
-		("7p/Q7/Q7/8/8/8/8/1P6", 5, 0, true),
+		("7p/Q7/Q7/8/8/8/8/1P6", 5, 0, 0xff000, true),
 		&[RankMirroredTakes, TakingOwnPieces],
 		Box::new([
 			A(W, Mov("b1a2"), New, true), // pawn takes queen mirrored without anything being at a2
@@ -417,7 +450,7 @@ fn mirrored_punching_down() {
 	// a mirror take is an actual take.
 	// (it's unclear right now whether it is an actual take)
 	action_sequence(
-		("8/q7/8/8/8/8/8/1P6", 5, 0, true),
+		("8/q7/8/8/8/8/8/1P6", 5, 0, 0x20f00, true),
 		&[RankMirroredTakes, LethalTakeHigherValue],
 		Box::new([
 			A(W, Mov("b1a2"), New, true), // should the pawn die due to this take?
@@ -430,7 +463,7 @@ fn mirrored_punching_down() {
 fn deterministic_multi_promotion() {
 	// promotion order is: left to right, bottom to top
 	action_sequence(
-		("P6P/4P3/8/8/8/8/8/pppppppp", 5, 0, false),
+		("P6P/4P3/8/8/8/8/8/pppppppp", 5, 0, 1, false),
 		&[],
 		Box::new([
 			A(W, Mov("e7e8"), Same, true),
@@ -455,7 +488,7 @@ fn deterministic_multi_promotion() {
 #[test]
 fn promote_immediately_after_reroll() {
 	action_sequence(
-		("8/8/8/8/r7/7!p/P7/8", 1, 0, false),
+		("8/8/8/8/r7/7!p/P7/8", 1, 0, 0xfff, false),
 		&[ImmortalPawns],
 		Box::new([
 			A(W, Mov("a2a3"), Same, true), // the black pawn cannot promote yet
@@ -469,7 +502,7 @@ fn promote_immediately_after_reroll() {
 #[test]
 fn pawns_cannot_take_empty_during_swap_rule() {
 	action_sequence(
-		("8/8/8/8/8/8/P7/8", 5, 0, false),
+		("8/8/8/8/8/8/P7/8", 5, 0, 1 << 14, false),
 		&[TakingSwaps],
 		Box::new([
 			A(W, Mov("a2b3"), New, false), // pawn cannot take, because nothing is there
@@ -481,7 +514,7 @@ fn pawns_cannot_take_empty_during_swap_rule() {
 #[test]
 fn backrank_checkmate() {
 	action_sequence(
-		("k7/pp6/8/8/8/8/8/7R", 5, 0, true),
+		("k7/pp6/8/8/8/8/8/7R", 5, 0, 1, true),
 		&[],
 		Box::new([
 			A(W, Mov("h1h8"), New, true), // move rook to last rank
@@ -494,7 +527,7 @@ fn backrank_checkmate() {
 fn boxed_in_stalemate_or_checkmate() {
 	// if the king is boxed in and can't move, it's a stalemate
 	action_sequence(
-		("Kp6/PP6/8/8/8/8/8/7k", 5, 0, true),
+		("Kp6/PP6/8/8/8/8/8/7k", 5, 0, 1, true),
 		&[ImmortalPawns],
 		Box::new([
 			C(false), // the king is not being attacked by anything
@@ -504,7 +537,7 @@ fn boxed_in_stalemate_or_checkmate() {
 
 	// however, if there is a knight, which could attack it, it's a checkmate
 	action_sequence(
-		("Kp6/PP6/1n6/8/8/8/8/7k", 5, 0, true),
+		("Kp6/PP6/1n6/8/8/8/8/7k", 5, 0, 1, true),
 		&[ImmortalPawns],
 		Box::new([
 			C(true), // the knight could attack the king
@@ -516,7 +549,7 @@ fn boxed_in_stalemate_or_checkmate() {
 #[test]
 fn checkmate_due_to_forced_promotion() {
 	action_sequence(
-		("7!r/!P7/8/8/8/8/PP6/!K!P6", 5, 0, true),
+		("7!r/!P7/8/8/8/8/PP6/!K!P6", 5, 0, 0x7ffff, true),
 		&[RankMirroredTakes, ImmortalPawns],
 		Box::new([
 			// despite ImmortalPawns, the pawn cannot block the attack,
@@ -526,7 +559,7 @@ fn checkmate_due_to_forced_promotion() {
 	);
 
 	action_sequence(
-		("7!r/!P7/8/8/8/8/PP6/!K!P6", 5, 0, true),
+		("7!r/!P7/8/8/8/8/PP6/!K!P6", 5, 0, 0x7ffff, true),
 		&[RankMirroredTakes, NoTakeSameValue],
 		Box::new([
 			M(MateState::None),
@@ -548,7 +581,7 @@ fn no_check_due_to_reroll() {
 
 	action_sequence(
 		// note that max_reroll is 1
-		("r7/8/8/8/8/8/7P/7!K", 1, 0, true),
+		("r7/8/8/8/8/8/7P/7!K", 1, 0, 0xffff, true),
 		&[ImmortalPawns, SwapRBMoves, KingCantTake], // only SwapRBMoves is relevant
 		Box::new([
 			// the king is not in check because white will reroll after this move,
@@ -563,7 +596,7 @@ fn no_check_due_to_reroll() {
 
 	action_sequence(
 		// note that max_reroll is now 5
-		("r7/8/8/8/8/8/7P/7!K", 5, 0, true),
+		("r7/8/8/8/8/8/7P/7!K", 5, 0, 0xffff, true),
 		&[ImmortalPawns, SwapRBMoves, KingCantTake], // only SwapRBMoves is relevant
 		Box::new([
 			// now white cannot reroll immediately after the move, so they are in check
@@ -592,7 +625,7 @@ fn stalemate_while_in_check_via_double_move() {
 		let mut gamestate = GameState::new(
 			Board::from_pieces(Pieces::from_fen(fen).unwrap()),
 			5,
-			RuleSet::from_vec(Vec::new()),
+			RuleSet::from_parts(Vec::new(), 0xff),
 			ChaCha12Rng::seed_from_u64(0),
 		);
 		gamestate.actions.push(super::Action {
@@ -612,7 +645,7 @@ fn minmax_cant_do_losing_moves() {
 	// check/checkmate/stalemate goes through all legal moves that do not lose.
 	// This test ensures that these moves must not lose.
 	action_sequence(
-		(STANDARD, 5, 0, true),
+		(STANDARD, 5, 0, 0xf702c, true),
 		&[TakingOwnPieces, RankMirroredTakes],
 		Box::new([
 			// black can take their own king to take white's king as well.
@@ -636,7 +669,7 @@ fn minmax_cant_do_losing_moves() {
 #[test]
 fn long_game0() {
 	action_sequence(
-		(STANDARD, 4, 0, true),
+		(STANDARD, 4, 0, 0xffff, true),
 		&[SwapRBMoves, NoTakeSameValue, KingCantTake],
 		Box::new([
 			A(W, Mov("e2e4"), New, true),
@@ -691,7 +724,7 @@ fn long_game0() {
 #[test]
 fn random_game0() {
 	action_sequence(
-		(STANDARD, 4, 0, true),
+		(STANDARD, 4, 0, 0xffff, true),
 		&[
 			EnPassantableStraights,
 			BackwardsPawns,
@@ -720,7 +753,8 @@ fn random_game0() {
 #[test]
 fn long_game1() {
 	action_sequence(
-		(STANDARD, 5, 0x57e8430b76022a01, true),
+		// uses old rng system. actual seed was: 0x57e8430b76022a01
+		(STANDARD, 5, 0, 0x7ffff, true),
 		&[
 			LethalTakeHigherValue,
 			NoTakeSameValue,
@@ -812,7 +846,8 @@ fn long_game1() {
 #[test]
 fn long_game2() {
 	action_sequence(
-		(STANDARD, 5, 0x95bcf3fbb50ccdaa, true),
+		// uses old rng system. actual seed was: 0x95bcf3fbb50ccdaa
+		(STANDARD, 5, 0, 0x7ffff, true),
 		&[BishopOneCardinal, KingCantTake, LethalTakeHigherValue],
 		Box::new([
 			A(W, Mov("e2e4"), New, true),
@@ -940,7 +975,8 @@ fn long_game2() {
 #[test]
 fn long_game3() {
 	action_sequence(
-		(STANDARD, 5, 0x52cac746643f66df, true),
+		// uses old rng system. actual seed was: 0x52cac746643f66df
+		(STANDARD, 5, 0, 0x7ffff, true),
 		&[BackwardsPawns, NoTakeSameValue, KingCantTake],
 		Box::new([
 			A(W, Mov("e2e4"), New, true),
@@ -976,7 +1012,8 @@ fn long_game3() {
 #[test]
 fn long_game4() {
 	action_sequence(
-		(STANDARD, 5, 0xa435778b7b79e4a2, true),
+		// uses old rng system. actual seed was: 0xa435778b7b79e4a2
+		(STANDARD, 5, 0, 0x7ffff, true),
 		&[LethalTakeHigherValue, KingCastleWithAnything, ImmortalPawns],
 		Box::new([
 			A(W, Mov("e2e4"), New, true),
@@ -1144,6 +1181,75 @@ fn long_game4() {
 			A(W, ForceRule(2, MovingTogglesVisibility), New, true),
 			A(B, Mov("g4g5"), New, true),
 			F("8/8/8/6!k1/8/5!q2/8/?!N1!q5"),
+		]),
+	);
+}
+
+#[test]
+fn random_game1() {
+	action_sequence(
+		(STANDARD, 3, 0x8bdb2c9d37fa4a9c, 0x7ffff, true),
+		&[SwapRBMoves, LethalTakeHigherValue, EarlyPromote],
+		Box::new([
+			A(W, Mov("e2e4"), New, true),
+			A(B, Mov("e7e5"), Same, true),
+			A(B, Reroll(0, TeleportingKnight), New, true),
+			A(W, Mov("g1c4"), New, true),
+			A(B, Mov("d7d5"), New, true),
+			A(W, Mov("c4e5"), New, false),
+			A(W, Mov("d2d4"), Same, true),
+			A(W, Reroll(0, TakingSwaps), New, true),
+			A(B, Mov("d5c4"), New, true),
+			A(W, Mov("d4e5"), New, true),
+			A(B, Mov("d4d3"), Same, true),
+			A(B, Promote(Queen), Same, true),
+			A(B, Reroll(0, BishopOneCardinal), New, true),
+			A(W, Mov("c2d3"), New, true),
+			A(B, Mov("c4c3"), Same, true),
+			A(B, Promote(Knight), New, true),
+			A(W, Mov("e5e6"), Same, true),
+			A(W, Promote(Knight), Same, true),
+			A(W, Reroll(1, BackwardsPawns), New, true),
+			A(B, Mov("c3d1"), New, true),
+			A(W, Mov("e6d8"), New, true),
+			A(B, Mov("f8e7"), Same, true),
+			A(B, Reroll(1, TakingOwnPieces), New, true),
+			A(W, Mov("f1c4"), New, true),
+			A(B, Mov("e7e8"), New, false),
+			A(B, Mov("c8d8"), New, true),
+			A(W, Mov("e1g1"), Same, true),
+			A(W, Reroll(2, KingCastleWithAnything), New, true),
+			A(B, Mov("e8g8"), New, true),
+			A(W, Mov("f1f2"), New, true),
+			A(B, Mov("b8c6"), Same, true),
+			A(B, Reroll(0, TakingSwaps), New, true),
+			A(W, Mov("e4d5"), New, true),
+			A(B, Mov("e7g5"), New, true),
+			A(W, Mov("f2b2"), Same, true),
+			A(W, Reroll(2, RankMirroredTakes), New, false),
+			C(false),
+			M(MateState::None),
+			A(W, Reroll(0, RankMirroredTakes), New, true),
+			C(false),
+			A(B, Mov("g8e8"), New, true),
+			C(true),
+			M(MateState::None),
+			A(W, Mov("g1f1"), New, false),
+			A(W, Mov("g1h2"), New, false),
+			A(W, Mov("g1f2"), New, false),
+			A(W, Mov("g1e1"), New, true),
+			C(false),
+			A(B, Mov("c6d4"), Same, true),
+			A(B, Reroll(1, NoMoveWithPieceInFront), New, true),
+			A(W, Mov("c4f7"), New, true),
+			C(false),
+			F("r2!b!k!n1r/ppp2!Bpp/8/6!b1/3!n!N3/8/P!R3!PPP/RNB1!K!n2"),
+			A(B, Mov("c7c5"), New, true),
+			A(W, Mov("c1g5"), Same, true),
+			A(W, Reroll(1, KingCantTake), New, true),
+			F("r2!b!k!n1r/pp3!Bpp/8/2!p3!B1/3!n!N3/8/P!R3!PPP/RN2!K!n2"),
+			C(true),
+			M(MateState::Checkmate),
 		]),
 	);
 }

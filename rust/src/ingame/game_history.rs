@@ -206,7 +206,7 @@ impl Display for ActionInfo {
 				write!(f, "{pos}={}", choice.to_uppercase_fen_char())
 			}
 			Self::Past(PastAction::Reroll { from, to }) => {
-				write!(f, "{}→{}", from.get_id(), to.get_id())
+				write!(f, "{}→{}", from.id(), to.id())
 			}
 			Self::Future(logic::ActionKind::Move { .. }) => write!(f, "move"),
 			Self::Future(logic::ActionKind::Promote { .. }) => write!(f, "promote"),

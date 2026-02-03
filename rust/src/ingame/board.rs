@@ -30,8 +30,15 @@ pub struct Board {
 	#[init(node = "Markers/Link")]
 	link_marker_parent: OnReady<Gd<Node2D>>,
 
-	#[init(val = logic::GameState::new_standard(0, 0, ChaCha12Rng::seed_from_u64(0)))]
+	// dummy empty gamestate
+	#[init(val = logic::GameState::new(
+		logic::Board::new_empty(),
+		5,
+		logic::RuleSet::from_parts(Vec::new(), 7),
+		ChaCha12Rng::seed_from_u64(0),
+	))]
 	gamestate: logic::GameState,
+
 	pieces: HashMap<logic::Pos, Gd<Piece>>,
 	floating_piece: Option<(logic::Pos, Gd<Piece>)>,
 	can_move: bool,

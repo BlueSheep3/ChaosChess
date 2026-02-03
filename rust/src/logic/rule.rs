@@ -3,6 +3,12 @@ use rand_chacha::{ChaCha12Rng, rand_core::RngCore as _};
 #[derive(Debug, Clone)]
 pub struct RuleSet {
 	pub vec: Vec<Rule>,
+	pub enabled: u128,
+
+	#[cfg(test)]
+	/// will force the next rule to be `self.forced_rules[0]`
+	/// and then remove that element from this vec
+	pub forced_rules: Vec<Rule>,
 }
 
 impl RuleSet {
@@ -10,18 +16,33 @@ impl RuleSet {
 		self.vec.contains(&rule)
 	}
 
-	pub fn from_vec(vec: Vec<Rule>) -> Self {
-		Self { vec }
+	pub fn from_parts(vec: Vec<Rule>, enabled: u128) -> Self {
+		Self {
+			vec,
+			enabled,
+			#[cfg(test)]
+			forced_rules: Vec::new(),
+		}
 	}
 
-	pub fn new(count: usize, rng: &mut ChaCha12Rng) -> Self {
+	pub fn new(count: usize, rng: &mut ChaCha12Rng, enabled: u128) -> Self {
 		if count + 1 > MAX_RULE_COUNT {
-			panic!("too many rules: cannot create a ruleset with {count} rules");
+			panic!(
+				"cannot create a ruleset with {count} rules (the maximum is {})",
+				MAX_RULE_COUNT - 1
+			);
+		}
+		if count + 1 > enabled.count_ones() as usize {
+			panic!(
+				"you need to have at least {} rules enabled, but you only have {} enabled",
+				count + 1,
+				enabled.count_ones()
+			);
 		}
 
-		let mut rules = Self::from_vec(Vec::with_capacity(count));
+		let mut rules = Self::from_parts(Vec::with_capacity(count), enabled);
 		for _ in 0..count {
-			let new_rule = get_random_rule_not_in_ruleset(&rules, None, rng);
+			let new_rule = get_random_rule_not_in_ruleset(&rules, rng);
 			rules.vec.push(new_rule);
 		}
 		rules
@@ -32,67 +53,108 @@ impl RuleSet {
 	}
 
 	pub fn reroll_rule(&mut self, index: usize, rng: &mut ChaCha12Rng) {
-		let prev_rule = self.vec.remove(index);
-		let new_rule = get_random_rule_not_in_ruleset(self, Some(prev_rule), rng);
-		self.vec.insert(index, new_rule);
+		#[cfg(test)]
+		if !self.forced_rules.is_empty() {
+			self.vec[index] = self.forced_rules.remove(0);
+			// still advance rng
+			rng.next_u64();
+		}
+
+		self.vec[index] = get_random_rule_not_in_ruleset(self, rng);
 	}
 
 	pub fn peek_next_rule(&self, rng: &ChaCha12Rng) -> Rule {
-		get_random_rule_not_in_ruleset(self, None, &mut rng.clone())
+		#[cfg(test)]
+		if !self.forced_rules.is_empty() {
+			return self.forced_rules[0];
+		}
+
+		get_random_rule_not_in_ruleset(self, &mut rng.clone())
+	}
+
+	// is used in tests
+	#[allow(dead_code)]
+	pub fn is_enabled(&self, rule: Rule) -> bool {
+		(self.enabled >> rule.id()) & 1 == 1
 	}
 }
 
-fn get_random_rule_not_in_ruleset(
-	ruleset: &RuleSet,
-	prev_rule: Option<Rule>,
-	rng: &mut ChaCha12Rng,
-) -> Rule {
-	loop {
-		let rule = get_random_rule(rng);
-		if !ruleset.has(rule) && Some(rule) != prev_rule {
-			return rule;
-		}
+// if you add a new rule, but leave it disabled, this function must
+// return the same result as before you added that rule.
+// it also ensures that rng is called a consistent number of times.
+// in this specific implementation, rng will always be called exactly once.
+fn get_random_rule_not_in_ruleset(ruleset: &RuleSet, rng: &mut ChaCha12Rng) -> Rule {
+	const {
+		// since ruleset.enabled is a u128, we can enable/disable at most 128 rules
+		assert!(MAX_RULE_COUNT < 128);
 	}
+
+	let mut enabled = ruleset.enabled;
+	for rule in &ruleset.vec {
+		enabled &= !(1 << rule.id());
+	}
+
+	let count = enabled.count_ones();
+	let index = (rng.next_u64() % count as u64) as u16;
+
+	let mut id = 0;
+	for _ in 0..=index {
+		debug_assert!(enabled != 0);
+		id += enabled.trailing_zeros() as u16;
+		enabled >>= enabled.trailing_zeros();
+		enabled &= !1;
+	}
+
+	let rule = Rule::from_id(id).expect("all enabled rules should exist");
+
+	debug_assert!(
+		!ruleset.has(rule),
+		"rolled {rule:?}, despite already being in the ruleset"
+	);
+	rule
+}
+
+impl RuleSet {
+	pub const ALL_CURRENT_ENABLED: u128 = (1 << MAX_RULE_COUNT) - 1;
 }
 
 macro_rules! rules {
 	($([$id:literal, $ident:ident, $name:literal, $desc:literal, $icon:literal $(,)?];)*) => {
 		#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 		pub enum Rule {
-			$($ident,)*
+			$($ident = $id,)*
 		}
 
 		const MAX_RULE_COUNT: usize = [$(Rule::$ident,)*].len();
-
-		fn get_random_rule(rng: &mut ChaCha12Rng) -> Rule {
-			let id = (rng.next_u64() % MAX_RULE_COUNT as u64) as u16;
-
-			match id {
-				$($id => Rule::$ident,)*
-				_ => unreachable!("invalid rule id: {id}")
-			}
-		}
+		// const ALL_RULES: [Rule; MAX_RULE_COUNT] = [$(Rule::$ident,)*];
 
 		impl Rule {
-			pub const fn get_id(self) -> u16 {
+			pub const fn from_id(id: u16) -> Option<Self> {
+				match id {
+					$($id => Some(Rule::$ident),)*
+					_ => None
+				}
+			}
+
+			pub const fn id(self) -> u16 {
 				match self {
 					$(Self::$ident => $id,)*
 				}
 			}
 
-			pub const fn get_name(self) -> &'static str {
+			pub const fn name(self) -> &'static str {
 				match self {
 					$(Self::$ident => $name,)*
 				}
 			}
 
-			pub const fn get_desc(self) -> &'static str {
+			pub const fn desc(self) -> &'static str {
 				match self {
 					$(Self::$ident => $desc,)*
 				}
 			}
 
-			pub const fn get_icon(self) -> &'static str {
+			pub const fn icon(self) -> &'static str {
 				match self {
 					$(Self::$ident => $icon,)*
 				}

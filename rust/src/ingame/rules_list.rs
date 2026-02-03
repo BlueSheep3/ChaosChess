@@ -110,12 +110,12 @@ impl RuleButton {
 
 impl RuleButton {
 	fn update_rule(&mut self, rule: logic::Rule) {
-		self.name.set_text(rule.get_name());
-		self.desc.set_text(rule.get_desc());
-		if rule.get_icon() != "" {
-			self.icon.set_texture(&load::<Texture2D>(rule.get_icon()));
+		self.name.set_text(rule.name());
+		self.desc.set_text(rule.desc());
+		if rule.icon() != "" {
+			self.icon.set_texture(&load::<Texture2D>(rule.icon()));
 		}
-		self.id_label.set_text(&format!(" {}", rule.get_id()));
+		self.id_label.set_text(&format!(" {}", rule.id()));
 	}
 
 	fn set_disabled(&mut self, disabled: bool) {

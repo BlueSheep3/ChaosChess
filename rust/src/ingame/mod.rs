@@ -48,7 +48,7 @@ struct InGame {
 	#[init(val = GameState::new(
 		Board::new_empty(),
 		5,
-		RuleSet::from_vec(Vec::new()),
+		RuleSet::from_parts(Vec::new(), 7),
 		ChaCha12Rng::seed_from_u64(0),
 	))]
 	gamestate: GameState,
@@ -84,7 +84,10 @@ impl IControl for InGame {
 
 		let rules = &self.gamestate.rules().vec;
 		let max_reroll = self.gamestate.get_max_reroll_counter();
-		godot_print!("(STANDARD, {max_reroll}, 0x{seed:016x}, true),\n&{rules:?},\nBox::new([");
+		let enabled_rules = logic::RuleSet::ALL_CURRENT_ENABLED;
+		godot_print!(
+			"(STANDARD, {max_reroll}, 0x{seed:016x}, 0x{enabled_rules:x}, true),\n&{rules:?},\nBox::new(["
+		);
 	}
 
 	fn input(&mut self, event: Gd<InputEvent>) {
@@ -161,12 +164,12 @@ impl InGame {
 					.update_rule(index, self.gamestate.rules().vec[index]);
 
 				let rule = self.gamestate.rules().vec[index];
-				godot_print!("A({player}, ForceRule({index}, {rule:?}), {response_str}, true),");
+				godot_print!("A({player}, Reroll({index}, {rule:?}), {response_str}, true),");
 			}
 
 			None => {
 				let rule = logic::peek_next_rule(&self.gamestate);
-				godot_print!("A({player}, ForceRule({index}, {rule:?}), New, false),");
+				godot_print!("A({player}, Reroll({index}, {rule:?}), New, false),");
 			}
 		}
 	}
@@ -183,7 +186,7 @@ impl InGame {
 					.perform_action(PastAction::Promote { pos, choice });
 				self.handle_action_response(response);
 
-				godot_print!("A({player}, Promote({choice:?}), {response_str}, false),");
+				godot_print!("A({player}, Promote({choice:?}), {response_str}, true),");
 			}
 
 			None => {
