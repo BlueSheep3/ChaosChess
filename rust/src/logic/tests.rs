@@ -606,6 +606,29 @@ fn stalemate_while_in_check_via_double_move() {
 	}
 }
 
+#[test]
+fn minmax_cant_do_losing_moves() {
+	// The minmax algorithm used for calculating whether you are in
+	// check/checkmate/stalemate goes through all legal moves that do not lose.
+	// This test ensures that these moves must not lose.
+	action_sequence(
+		(STANDARD, 5, 0, true),
+		&[TakingOwnPieces, RankMirroredTakes],
+		Box::new([
+			// black can take their own king to take white's king as well.
+			// this is neither check nor checkmate though, because taking your
+			// own king would make you lose, so it isn't considered for the minmax algorithm
+			C(false),
+			M(MateState::None),
+			// the sequence described above is valid though, just not legal
+			CheckLegality(false),
+			A(W, Mov("a2a3"), New, true), // idle move
+			A(B, Mov("d8e8"), New, true), // queen takes both kings
+			F("rnb1!qbnr/pppppppp/8/8/8/!P7/1PPPPPPP/RNBQ1BNR"),
+		]),
+	);
+}
+
 // ##############
 // # LONG TESTS #
 // ##############

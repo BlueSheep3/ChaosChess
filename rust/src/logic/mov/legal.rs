@@ -91,6 +91,17 @@ fn minmax(
 					let (gamestate, response, win) =
 						logic::try_move(Borrowed(&*gamestate), mov, false)?;
 
+					// the player making this action is not allowed to perform any
+					// moves that would make them lose.
+					// if the only way for your opponent to take your king is also
+					// to take their own king, you are not in check, because they
+					// would never be able to make that move anyway.
+					if win.loses(action.player) {
+						return None;
+					}
+					// due to the above code, this is only possible if player != action.player.
+					// this makes sense. only the opponent would try to make you lose,
+					// you would never make yourself lose in optimal play.
 					if win.loses(player) {
 						return Some(true);
 					}
