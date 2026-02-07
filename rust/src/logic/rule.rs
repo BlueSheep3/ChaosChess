@@ -299,4 +299,8 @@ rules! {
 		23, LonelyCantMove, "Loneliness",
 		"Pieces with no other pieces on their 8 adjacent spaces cannot move.", "",
 	];
+	[
+		24, PawnWalkExtraMove, "Free Pawn Walks",
+		"Doing a pawn walk gives you an extra move. (That one can't give you another one)", "",
+	];
 }

@@ -5,9 +5,10 @@ mod pos;
 mod rule;
 mod tests;
 
+use self::mov::TakingType;
 pub use self::{
 	board::Board,
-	mov::{MateState, Move},
+	mov::{MateState, Move, MoveProp},
 	piece::{Piece, PieceColor, PieceKind},
 	pos::Pos,
 	rule::{Rule, RuleSet},
@@ -222,20 +223,40 @@ pub fn try_move(
 	mov: Move,
 	check_legality: bool,
 ) -> Option<(GameState, ActionResponse, WinState)> {
-	assert!(matches!(
-		gamestate.current_action().kind,
-		ActionKind::Move { .. }
-	));
+	let ActionKind::Move {
+		added_on_turn_start,
+	} = gamestate.current_action().kind
+	else {
+		panic!("tried to move while the current action was not Move");
+	};
 
 	let player = gamestate.get_actionable_player();
 
-	let (win, board) =
+	let (win, board, info) =
 		mov::try_valid_move(Borrowed(&gamestate.board), mov, player, &gamestate.rules)?;
+
 	let mut gamestate = gamestate.into_owned();
 	gamestate.board = board;
 	gamestate.last_move = Some(mov);
 
 	gamestate.actions.remove(0);
+	if gamestate.rules.has(Rule::PawnWalkExtraMove)
+		&& info.from_piece.kind == PieceKind::Pawn
+		&& let MoveProp::Regular { taking_type, .. } = info.prop
+		&& let TakingType::Walk = taking_type
+		&& added_on_turn_start
+	{
+		gamestate.actions.insert(
+			0,
+			Action {
+				player,
+				kind: ActionKind::Move {
+					added_on_turn_start: false,
+				},
+			},
+		);
+		gamestate.board.push_future_link(mov.to, info.from_id, true);
+	}
 	gamestate.insert_promote_actions_at_front();
 
 	if check_legality && (win.loses(player) || mov::was_illegal(Borrowed(&gamestate), player)) {

@@ -13,12 +13,20 @@ use crate::logic::{
 use godot::prelude::Vector2i;
 use std::borrow::Cow::{self, Borrowed, Owned};
 
+#[derive(Debug, Clone)]
+pub struct MoveInfo {
+	pub prop: MoveProp,
+	pub from_piece: Piece,
+	#[allow(dead_code)]
+	pub from_id: usize,
+}
+
 pub fn try_valid_move(
 	board: Cow<Board>,
 	mov: Move,
 	this_player: PlayerColor,
 	rules: &RuleSet,
-) -> Option<(WinState, Board)> {
+) -> Option<(WinState, Board, MoveInfo)> {
 	// ######################
 	// # POSSIBILITY CHECKS #
 	// ######################
@@ -67,7 +75,7 @@ pub fn try_valid_regular_move(
 	taking_type: TakingType,
 	is_jumping: bool,
 	rules: &RuleSet,
-) -> Option<(WinState, Board)> {
+) -> Option<(WinState, Board, MoveInfo)> {
 	let from_inst = board.pieces.get(mov.from).unwrap();
 	let from_piece = from_inst.piece();
 	let from_id = from_inst.id();
@@ -225,14 +233,23 @@ pub fn try_valid_regular_move(
 		return None;
 	}
 
-	Some((win_state, board))
+	let info = MoveInfo {
+		prop: MoveProp::Regular {
+			taking_type,
+			is_jumping,
+		},
+		from_piece,
+		from_id,
+	};
+
+	Some((win_state, board, info))
 }
 
 pub fn try_valid_castle_move(
 	mut board: Cow<Board>,
 	mov: Move,
 	rules: &RuleSet,
-) -> Option<(WinState, Board)> {
+) -> Option<(WinState, Board, MoveInfo)> {
 	debug_assert!(super::get_straight_dir(mov.delta()).is_some());
 
 	let from_inst = board.pieces.get(mov.from).unwrap();
@@ -252,7 +269,7 @@ pub fn try_valid_castle_move(
 
 	if rook_from_pos != rook_to_pos {
 		let rook_mov = Move::new(rook_from_pos, rook_to_pos);
-		let (w, b) = try_valid_regular_move(board, rook_mov, TakingType::Walk, true, rules)?;
+		let (w, b, _) = try_valid_regular_move(board, rook_mov, TakingType::Walk, true, rules)?;
 		board = Owned(b);
 		win_state = win_state.or(w);
 	}
@@ -271,9 +288,10 @@ pub fn try_valid_castle_move(
 	}
 
 	// move the king
-	let (w, b) = try_valid_regular_move(board, mov, TakingType::Walk, true, rules)?;
+	let (w, b, mut i) = try_valid_regular_move(board, mov, TakingType::Walk, true, rules)?;
 	let mut board = b;
 	win_state = win_state.or(w);
+	i.prop = MoveProp::Castle;
 
 	// place links
 	let mut pos = mov.from;
@@ -282,7 +300,7 @@ pub fn try_valid_castle_move(
 		pos = pos.strict_add([dir.x, dir.y]);
 	}
 
-	Some((win_state, board))
+	Some((win_state, board, i))
 }
 
 fn do_swap_relocation(board: &mut Board, mov: Move, rules: &RuleSet) {
