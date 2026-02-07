@@ -59,8 +59,10 @@ struct InGame {
 #[godot_api]
 impl IControl for InGame {
 	fn ready(&mut self) {
+		let enabled_rules = RuleSet::DEFAULT_CURRENT_ENABLED;
 		let seed = rand::rng().next_u64();
-		self.gamestate = GameState::new_standard(5, 3, ChaCha12Rng::seed_from_u64(seed));
+		let rng = ChaCha12Rng::seed_from_u64(seed);
+		self.gamestate = GameState::new_standard(5, 3, enabled_rules, rng);
 
 		let mut bind = self.visual_board.bind_mut();
 		bind.set_gamestate(self.gamestate.clone());
@@ -71,7 +73,7 @@ impl IControl for InGame {
 
 		self.rules_list
 			.bind_mut()
-			.redraw_rules(self.gamestate.rules().clone());
+			.redraw_rules(self.gamestate.rules());
 		connect_signal!(self.rules_list, reroll_rule, self, Self::on_reroll_rule);
 
 		self.update_turn_panels();
@@ -84,7 +86,6 @@ impl IControl for InGame {
 
 		let rules = &self.gamestate.rules().vec;
 		let max_reroll = self.gamestate.get_max_reroll_counter();
-		let enabled_rules = logic::RuleSet::ALL_CURRENT_ENABLED;
 		godot_print!(
 			"(STANDARD, {max_reroll}, 0x{seed:016x}, 0x{enabled_rules:x}, true),\n&{rules:?},\nBox::new(["
 		);
@@ -161,10 +162,9 @@ impl InGame {
 				self.handle_action_response(response);
 				self.rules_list
 					.bind_mut()
-					.update_rule(index, self.gamestate.rules().vec[index]);
+					.redraw_rules(self.gamestate.rules());
 
-				let rule = self.gamestate.rules().vec[index];
-				godot_print!("A({player}, Reroll({index}, {rule:?}), {response_str}, true),");
+				godot_print!("A({player}, Reroll({index}, {new_rule:?}), {response_str}, true),");
 			}
 
 			None => {

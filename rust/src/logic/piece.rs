@@ -30,7 +30,7 @@ pub enum PieceColor {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum PieceValue {
-	Nat(u32),
+	Nat(u8),
 	Infinity,
 }
 

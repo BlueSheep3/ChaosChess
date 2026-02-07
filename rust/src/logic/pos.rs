@@ -89,6 +89,21 @@ impl Pos {
 	pub fn all_unordered() -> impl Iterator<Item = Self> {
 		(0..8).flat_map(|x| (0..8).map(move |y| Self::from_u8(x, y).unwrap()))
 	}
+
+	#[rustfmt::skip]
+	pub fn adjacent8(self) -> Vec<Self> {
+		let mut vec = Vec::new();
+		for offset in [
+			[-1, -1], [ 0, -1], [ 1, -1],
+			[-1,  0],           [ 1,  0],
+			[-1,  1], [ 0,  1], [ 1,  1],
+		] {
+			if let Some(pos) = self.add(offset) {
+				vec.push(pos);
+			}
+		}
+		vec
+	}
 }
 
 impl Display for Pos {

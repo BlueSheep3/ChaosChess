@@ -146,13 +146,14 @@ impl GameState {
 	pub fn new_standard(
 		max_reroll_counter: usize,
 		rules_count: usize,
+		enabled_rules: u128,
 		mut rng: ChaCha12Rng,
 	) -> Self {
 		let board = Board::new_standard();
 		// in the future, you might want to pass in something else here,
 		// to let the player decide which rules should be enabled/disabled.
 		// (you can also pass in !0 here. that will do the same thing)
-		let rules = RuleSet::new(rules_count, &mut rng, RuleSet::ALL_CURRENT_ENABLED);
+		let rules = RuleSet::new(rules_count, &mut rng, enabled_rules);
 		Self::new(board, max_reroll_counter, rules, rng)
 	}
 
@@ -296,6 +297,9 @@ pub fn try_reroll_rule(
 	let player = gamestate.get_actionable_player();
 
 	gamestate.rules.reroll_rule(index, &mut gamestate.rng);
+	gamestate
+		.rules
+		.ensure_correct_rule_count(&mut gamestate.rng);
 	gamestate.actions.remove(0);
 	gamestate.insert_promote_actions_at_front();
 
@@ -327,6 +331,9 @@ pub fn try_force_rule(
 	let player = gamestate.get_actionable_player();
 
 	gamestate.rules.vec[index] = rule;
+	gamestate
+		.rules
+		.ensure_correct_rule_count(&mut gamestate.rng);
 	gamestate.actions.remove(0);
 	gamestate.insert_promote_actions_at_front();
 

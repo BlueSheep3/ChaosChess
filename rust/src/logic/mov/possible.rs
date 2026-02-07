@@ -6,7 +6,7 @@ use crate::logic::{
 	rule::RuleSet,
 };
 use godot::prelude::Vector2i;
-use std::cmp::Ordering;
+use std::{cmp::Ordering, mem};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MoveProp {
@@ -153,7 +153,7 @@ fn get_move_properties_unordered(piece: Piece, mov: Move, rules: &RuleSet) -> Ve
 			&& ((delta.x.abs() == 1 && delta.y == 0) || (delta.x == 0 && delta.y.abs() == 1)));
 	let mut rook_check = is_usual_rook_move(delta);
 	if rules.has(Rule::SwapRBMoves) {
-		std::mem::swap(&mut bishop_check, &mut rook_check);
+		mem::swap(&mut bishop_check, &mut rook_check);
 	}
 
 	match piece.kind {
@@ -178,12 +178,12 @@ fn get_move_properties_unordered(piece: Piece, mov: Move, rules: &RuleSet) -> Ve
 		}
 		PieceKind::Bishop => {
 			if bishop_check {
-				return MoveProp::take_and_walk(false);
+				return MoveProp::take_and_walk(rules.has(Rule::JumpingBishops));
 			}
 		}
 		PieceKind::Rook => {
 			if rook_check {
-				return MoveProp::take_and_walk(false);
+				return MoveProp::take_and_walk(rules.has(Rule::JumpingRooks));
 			}
 		}
 		PieceKind::Queen => {

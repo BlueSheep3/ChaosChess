@@ -8,6 +8,7 @@
 These rules are mostly just a proof of concept and dont adhere
 to the precise definitions of the terminology.
 
+- [x] changes nothing
 - [ ] when moving a bishop, that one swaps with a rook
 - [x] pawns can move and take backwards
 - [ ] the board wraps around horizontally
@@ -31,7 +32,7 @@ to the precise definitions of the terminology.
 - [x] knights can teleport anywhere but can't take
 - [ ] rooks can do the taking moves of pawns
 - [ ] pawns can not take nor move to en passante
-- [ ] lonely pieces can't move(lonely: 3x3 square only has this piece)
+- [x] lonely pieces can't move(lonely: 3x3 square only has this piece)
 - [ ] you get 2 moves in one turn but can not check or take the king
       (not even in in-between moves and can't move king into check either
       not even in in-between moves)
@@ -100,23 +101,26 @@ to the precise definitions of the terminology.
 - [ ] pawns in line of sight of a rook can do knight moves
 - [x] rooks and bishops leave en-passant trails
 - [ ] all rules are inactive
-- [ ] when a piece is taken then the piece at the position mirrored at the x axis is taken too
 - [ ] bishops, rooks and knights cycle their moves and queens and kings swap their moves
 - [ ] pawns can castle with other pawns
 - [x] swap bishop and rook moves
 - [ ] if a piece can not attack anything after a move, that piece can move again
       (exact details need to be worked out, due to move repitition and stalemates)
 - [x] when moving a piece, it's visibility toggles
-- [ ] pawn value is equal to its rank and pawns also get the moves of pieces with that rank
+- [ ] pawn value is equal to its rank and pawns also get the moves of pieces with that value
 - [x] takes are mirrored along ranks
 - [x] takes are mirrored along files
-- [ ] increase rule count by 2 while this rule is active
+- [x] increase rule count by 2 while this rule is active
 - [ ] if you can take a piece, you have to
-- [ ] pawn's moves are replaced by checkers pieces moves (including that they have to take when possible)
+- [ ] pawn's moves are replaced by checkers pieces moves
 - [ ] takes cannot happen between pawns and non pawns
 - [ ] moving a lonely piece turns it into a king (or back) (doesn't affect king)
 - [ ] swap value of king and queen
 - [ ] kings cant take each other and if a king takes a piece, it instead gets turned into a king
+- [ ] can discard own piece instead of moving
+- [ ] taking a piece lets the victim player do a move
+- [x] rook moves are jumping
+- [x] bishop moves are jumping
 
 
 

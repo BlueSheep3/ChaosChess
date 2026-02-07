@@ -1,13 +1,17 @@
 use rand_chacha::{ChaCha12Rng, rand_core::RngCore as _};
+use std::cmp::Ordering;
 
 #[derive(Debug, Clone)]
 pub struct RuleSet {
 	pub vec: Vec<Rule>,
-	pub enabled: u128,
+	enabled: u128,
 
-	#[cfg(test)]
+	// how many rules there would be if you ignore the effect of those rules
+	normal_count: usize,
+
 	/// will force the next rule to be `self.forced_rules[0]`
 	/// and then remove that element from this vec
+	#[cfg(test)]
 	pub forced_rules: Vec<Rule>,
 }
 
@@ -17,9 +21,11 @@ impl RuleSet {
 	}
 
 	pub fn from_parts(vec: Vec<Rule>, enabled: u128) -> Self {
+		let normal_count = vec.len();
 		Self {
 			vec,
 			enabled,
+			normal_count,
 			#[cfg(test)]
 			forced_rules: Vec::new(),
 		}
@@ -41,10 +47,8 @@ impl RuleSet {
 		}
 
 		let mut rules = Self::from_parts(Vec::with_capacity(count), enabled);
-		for _ in 0..count {
-			let new_rule = get_random_rule_not_in_ruleset(&rules, rng);
-			rules.vec.push(new_rule);
-		}
+		rules.normal_count = count;
+		rules.ensure_correct_rule_count(rng);
 		rules
 	}
 
@@ -72,6 +76,29 @@ impl RuleSet {
 		get_random_rule_not_in_ruleset(self, &mut rng.clone())
 	}
 
+	pub fn ensure_correct_rule_count(&mut self, rng: &mut ChaCha12Rng) {
+		// there must not exist rules that will make this process not converge
+		// it is up to the creator of the rules to ensure this
+		for _ in 0..100 {
+			// FIXME this may try to add a new rule when there are not enough rules enabled
+			// if Rule::TwoMoreRules is enabled
+			match self.vec.len().cmp(&self.correct_rule_count()) {
+				Ordering::Less => self.vec.push(get_random_rule_not_in_ruleset(self, rng)),
+				Ordering::Equal => return,
+				Ordering::Greater => _ = self.vec.pop(),
+			}
+		}
+		panic!("ensure_correct_rule_count did not converge after 100 tries");
+	}
+
+	fn correct_rule_count(&self) -> usize {
+		let mut count = self.normal_count;
+		if self.has(Rule::TwoMoreRules) {
+			count += 2;
+		}
+		count
+	}
+
 	// is used in tests
 	#[allow(dead_code)]
 	pub fn is_enabled(&self, rule: Rule) -> bool {
@@ -96,15 +123,7 @@ fn get_random_rule_not_in_ruleset(ruleset: &RuleSet, rng: &mut ChaCha12Rng) -> R
 
 	let count = enabled.count_ones();
 	let index = (rng.next_u64() % count as u64) as u16;
-
-	let mut id = 0;
-	for _ in 0..=index {
-		debug_assert!(enabled != 0);
-		id += enabled.trailing_zeros() as u16;
-		enabled >>= enabled.trailing_zeros();
-		enabled &= !1;
-	}
-
+	let id = pos_nth_one(enabled, index);
 	let rule = Rule::from_id(id).expect("all enabled rules should exist");
 
 	debug_assert!(
@@ -114,8 +133,28 @@ fn get_random_rule_not_in_ruleset(ruleset: &RuleSet, rng: &mut ChaCha12Rng) -> R
 	rule
 }
 
+fn pos_nth_one(mut mask: u128, mut index: u16) -> u16 {
+	let mut pos = 0;
+	loop {
+		debug_assert!(mask != 0, "index is out of bounds");
+
+		let ones = mask.trailing_ones() as u16;
+		if index < ones {
+			return pos + index;
+		}
+		pos += ones;
+		mask >>= ones;
+		index -= ones;
+
+		let zeros = mask.trailing_zeros() as u16;
+		pos += zeros;
+		mask >>= zeros;
+	}
+}
+
 impl RuleSet {
-	pub const ALL_CURRENT_ENABLED: u128 = (1 << MAX_RULE_COUNT) - 1;
+	pub const DEFAULT_CURRENT_ENABLED: u128 =
+		((1 << MAX_RULE_COUNT) - 1) & !(1 << Rule::Nothing.id());
 }
 
 macro_rules! rules {
@@ -239,5 +278,25 @@ rules! {
 	[
 		18, FileMirroredTakes, "Mirrored Files",
 		"When taking, the piece on the mirrored file will also be killed.", "",
+	];
+	[
+		19, TwoMoreRules, "Waiter, Waiter!\nMore rules please!",
+		"Adds 2 more rules.", "",
+	];
+	[
+		20, JumpingRooks, "Jumping Rooks",
+		"All moves made by rooks are jumping.", "",
+	];
+	[
+		21, JumpingBishops, "Jumping Bishops",
+		"All moves made by bishops are jumping.", "",
+	];
+	[
+		22, Nothing, "Nothing Burger",
+		"Changes nothing.", "",
+	];
+	[
+		23, LonelyCantMove, "Loneliness",
+		"Pieces with no other pieces on their 8 adjacent spaces cannot move.", "",
 	];
 }

@@ -27,7 +27,7 @@ impl RulesList {
 }
 
 impl RulesList {
-	pub fn redraw_rules(&mut self, rules: logic::RuleSet) {
+	pub fn redraw_rules(&mut self, rules: &logic::RuleSet) {
 		queue_free_children(&self.rule_buttons_parent);
 
 		for (i, rule) in rules.vec.iter().enumerate() {
@@ -36,17 +36,6 @@ impl RulesList {
 			connect_signal!(button, pressed, self, move |s| s.on_click_rule(i));
 			self.rule_buttons_parent.add_child(&button);
 		}
-	}
-
-	pub fn update_rule(&mut self, index: usize, rule: logic::Rule) {
-		let Some(child) = self.rule_buttons_parent.get_child(index as i32) else {
-			panic!(
-				"index {index} was not in bounds of RulesList. (len = {})",
-				self.base().get_child_count()
-			);
-		};
-		let mut button = child.cast::<RuleButton>();
-		button.bind_mut().update_rule(rule);
 	}
 
 	pub fn set_can_reroll(&mut self, can_reroll: bool) {

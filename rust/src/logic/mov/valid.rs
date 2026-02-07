@@ -76,13 +76,21 @@ pub fn try_valid_regular_move(
 	// # VALIDITY CHECKS #
 	// ###################
 
-	if rules.has(Rule::NoMoveWithPieceInFront) {
-		let forward = forward(from_piece.color);
-		if let Some(infront) = mov.from.add([0, forward])
-			&& board.pieces.get(infront).is_some()
-		{
-			return None;
-		}
+	if rules.has(Rule::NoMoveWithPieceInFront)
+		&& let Some(infront) = mov.from.add([0, forward(from_piece.color)])
+		&& board.pieces.get(infront).is_some()
+	{
+		return None;
+	}
+
+	if rules.has(Rule::LonelyCantMove)
+		&& mov
+			.from
+			.adjacent8()
+			.into_iter()
+			.all(|pos| board.pieces.get(pos).is_none())
+	{
+		return None;
 	}
 
 	if !is_jumping && is_move_between_blocked(&board, mov, from_piece, rules) {

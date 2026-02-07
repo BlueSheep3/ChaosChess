@@ -53,11 +53,8 @@ pub fn find_all_promotable_pieces<'a>(board: &'a Board, rules: &RuleSet) -> Vec<
 			if piece.kind != PieceKind::Pawn {
 				return false;
 			}
-			let min_black_rank = if rules.has(Rule::EarlyPromote) { 2 } else { 0 };
-			match piece.color {
-				PieceColor::White => p.pos().y() >= (BOARD_LEN - 1) as u8 - min_black_rank,
-				PieceColor::Black => p.pos().y() <= min_black_rank,
-			}
+			let min_rank = if rules.has(Rule::EarlyPromote) { 5 } else { 7 };
+			get_rank(p.pos().y(), piece.color) >= min_rank
 		})
 		.collect::<Vec<_>>();
 
@@ -75,6 +72,13 @@ fn forward(color: PieceColor) -> i32 {
 	match color {
 		PieceColor::White => 1,
 		PieceColor::Black => -1,
+	}
+}
+
+pub fn get_rank(y: u8, color: PieceColor) -> u8 {
+	match color {
+		PieceColor::White => y,
+		PieceColor::Black => (BOARD_LEN - 1) as u8 - y,
 	}
 }
 
