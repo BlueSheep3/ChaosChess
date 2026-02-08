@@ -1,4 +1,4 @@
-[gd_scene load_steps=7 format=3 uid="uid://c4ka65sxv13pw"]
+[gd_scene format=3 uid="uid://c4ka65sxv13pw"]
 
 [ext_resource type="PackedScene" uid="uid://bcb46js3lnqwg" path="res://scenes/board.tscn" id="1_7nptk"]
 [ext_resource type="Texture2D" uid="uid://yg0wclidjf6q" path="res://sprites/pieces/white_king.png" id="2_5gm6p"]
@@ -14,7 +14,7 @@ shadow_size = 3
 shadow_color = Color(0, 0, 0, 0.32156864)
 shadow_offset = Vector2(2, 2)
 
-[node name="InGame" type="InGame" node_paths=PackedStringArray("rules_list", "game_history", "white_turn_panel", "black_turn_panel", "white_reroll_counter", "black_reroll_counter", "game_end_label")]
+[node name="InGame" type="InGame" unique_id=855639235 node_paths=PackedStringArray("rules_list", "game_history", "white_turn_panel", "black_turn_panel", "white_reroll_counter", "black_reroll_counter", "game_end_label")]
 rules_list = NodePath("MarginContainer/AspectRatioContainer/HBoxContainer/LeftPanel/MarginContainer/VBoxContainer/RulesList")
 game_history = NodePath("MarginContainer/AspectRatioContainer/HBoxContainer/RightPanel/MarginContainer/VBoxContainer/GameHistory")
 white_turn_panel = NodePath("MarginContainer/AspectRatioContainer/HBoxContainer/LeftPanel/MarginContainer/VBoxContainer/HBoxContainer/WhitePanel")
@@ -29,10 +29,10 @@ grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 1
 
-[node name="Board" parent="." instance=ExtResource("1_7nptk")]
+[node name="Board" parent="." unique_id=2233906 instance=ExtResource("1_7nptk")]
 position = Vector2(479.10602, 270)
 
-[node name="MarginContainer" type="MarginContainer" parent="."]
+[node name="MarginContainer" type="MarginContainer" parent="." unique_id=2141319094]
 z_index = 100
 layout_mode = 1
 anchors_preset = 15
@@ -45,48 +45,48 @@ theme_override_constants/margin_top = 40
 theme_override_constants/margin_right = 40
 theme_override_constants/margin_bottom = 40
 
-[node name="AspectRatioContainer" type="AspectRatioContainer" parent="MarginContainer"]
+[node name="AspectRatioContainer" type="AspectRatioContainer" parent="MarginContainer" unique_id=796008567]
 layout_mode = 2
 ratio = 1.7778
 
-[node name="HBoxContainer" type="HBoxContainer" parent="MarginContainer/AspectRatioContainer"]
+[node name="HBoxContainer" type="HBoxContainer" parent="MarginContainer/AspectRatioContainer" unique_id=1402660657]
 layout_mode = 2
 
-[node name="LeftPanel" type="PanelContainer" parent="MarginContainer/AspectRatioContainer/HBoxContainer"]
+[node name="LeftPanel" type="PanelContainer" parent="MarginContainer/AspectRatioContainer/HBoxContainer" unique_id=2070599994]
 layout_mode = 2
 size_flags_horizontal = 3
 
-[node name="MarginContainer" type="MarginContainer" parent="MarginContainer/AspectRatioContainer/HBoxContainer/LeftPanel"]
+[node name="MarginContainer" type="MarginContainer" parent="MarginContainer/AspectRatioContainer/HBoxContainer/LeftPanel" unique_id=1119073402]
 layout_mode = 2
 theme_override_constants/margin_left = 7
 theme_override_constants/margin_top = 7
 theme_override_constants/margin_right = 7
 theme_override_constants/margin_bottom = 7
 
-[node name="VBoxContainer" type="VBoxContainer" parent="MarginContainer/AspectRatioContainer/HBoxContainer/LeftPanel/MarginContainer"]
+[node name="VBoxContainer" type="VBoxContainer" parent="MarginContainer/AspectRatioContainer/HBoxContainer/LeftPanel/MarginContainer" unique_id=1555641038]
 layout_mode = 2
 
-[node name="HBoxContainer" type="HBoxContainer" parent="MarginContainer/AspectRatioContainer/HBoxContainer/LeftPanel/MarginContainer/VBoxContainer"]
+[node name="HBoxContainer" type="HBoxContainer" parent="MarginContainer/AspectRatioContainer/HBoxContainer/LeftPanel/MarginContainer/VBoxContainer" unique_id=1471798599]
 custom_minimum_size = Vector2(0, 30)
 layout_mode = 2
 
-[node name="WhitePanel" type="PanelContainer" parent="MarginContainer/AspectRatioContainer/HBoxContainer/LeftPanel/MarginContainer/VBoxContainer/HBoxContainer"]
+[node name="WhitePanel" type="PanelContainer" parent="MarginContainer/AspectRatioContainer/HBoxContainer/LeftPanel/MarginContainer/VBoxContainer/HBoxContainer" unique_id=424801830]
 layout_mode = 2
 size_flags_horizontal = 3
 theme = ExtResource("2_cela1")
 
-[node name="HBoxContainer" type="HBoxContainer" parent="MarginContainer/AspectRatioContainer/HBoxContainer/LeftPanel/MarginContainer/VBoxContainer/HBoxContainer/WhitePanel"]
+[node name="HBoxContainer" type="HBoxContainer" parent="MarginContainer/AspectRatioContainer/HBoxContainer/LeftPanel/MarginContainer/VBoxContainer/HBoxContainer/WhitePanel" unique_id=1980128518]
 layout_mode = 2
 theme_override_constants/separation = -10
 
-[node name="TextureRect" type="TextureRect" parent="MarginContainer/AspectRatioContainer/HBoxContainer/LeftPanel/MarginContainer/VBoxContainer/HBoxContainer/WhitePanel/HBoxContainer"]
+[node name="TextureRect" type="TextureRect" parent="MarginContainer/AspectRatioContainer/HBoxContainer/LeftPanel/MarginContainer/VBoxContainer/HBoxContainer/WhitePanel/HBoxContainer" unique_id=125226507]
 layout_mode = 2
 size_flags_horizontal = 3
 texture = ExtResource("2_5gm6p")
 expand_mode = 2
 stretch_mode = 5
 
-[node name="Label" type="Label" parent="MarginContainer/AspectRatioContainer/HBoxContainer/LeftPanel/MarginContainer/VBoxContainer/HBoxContainer/WhitePanel/HBoxContainer"]
+[node name="Label" type="Label" parent="MarginContainer/AspectRatioContainer/HBoxContainer/LeftPanel/MarginContainer/VBoxContainer/HBoxContainer/WhitePanel/HBoxContainer" unique_id=1889567244]
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_vertical = 1
@@ -95,23 +95,23 @@ text = "0"
 horizontal_alignment = 1
 vertical_alignment = 1
 
-[node name="BlackPanel" type="PanelContainer" parent="MarginContainer/AspectRatioContainer/HBoxContainer/LeftPanel/MarginContainer/VBoxContainer/HBoxContainer"]
+[node name="BlackPanel" type="PanelContainer" parent="MarginContainer/AspectRatioContainer/HBoxContainer/LeftPanel/MarginContainer/VBoxContainer/HBoxContainer" unique_id=119750438]
 layout_mode = 2
 size_flags_horizontal = 3
 theme = ExtResource("4_or4b6")
 
-[node name="HBoxContainer" type="HBoxContainer" parent="MarginContainer/AspectRatioContainer/HBoxContainer/LeftPanel/MarginContainer/VBoxContainer/HBoxContainer/BlackPanel"]
+[node name="HBoxContainer" type="HBoxContainer" parent="MarginContainer/AspectRatioContainer/HBoxContainer/LeftPanel/MarginContainer/VBoxContainer/HBoxContainer/BlackPanel" unique_id=501337422]
 layout_mode = 2
 theme_override_constants/separation = -10
 
-[node name="TextureRect" type="TextureRect" parent="MarginContainer/AspectRatioContainer/HBoxContainer/LeftPanel/MarginContainer/VBoxContainer/HBoxContainer/BlackPanel/HBoxContainer"]
+[node name="TextureRect" type="TextureRect" parent="MarginContainer/AspectRatioContainer/HBoxContainer/LeftPanel/MarginContainer/VBoxContainer/HBoxContainer/BlackPanel/HBoxContainer" unique_id=699072284]
 layout_mode = 2
 size_flags_horizontal = 3
 texture = ExtResource("3_cela1")
 expand_mode = 2
 stretch_mode = 5
 
-[node name="Label" type="Label" parent="MarginContainer/AspectRatioContainer/HBoxContainer/LeftPanel/MarginContainer/VBoxContainer/HBoxContainer/BlackPanel/HBoxContainer"]
+[node name="Label" type="Label" parent="MarginContainer/AspectRatioContainer/HBoxContainer/LeftPanel/MarginContainer/VBoxContainer/HBoxContainer/BlackPanel/HBoxContainer" unique_id=1987489380]
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_vertical = 1
@@ -120,55 +120,55 @@ text = "0"
 horizontal_alignment = 1
 vertical_alignment = 1
 
-[node name="RulesList" type="RulesList" parent="MarginContainer/AspectRatioContainer/HBoxContainer/LeftPanel/MarginContainer/VBoxContainer" node_paths=PackedStringArray("rule_buttons_parent")]
+[node name="RulesList" type="RulesList" parent="MarginContainer/AspectRatioContainer/HBoxContainer/LeftPanel/MarginContainer/VBoxContainer" unique_id=2015501789 node_paths=PackedStringArray("rule_buttons_parent")]
 rule_buttons_parent = NodePath("RulesScroll/VBoxContainer")
 layout_mode = 2
 size_flags_vertical = 3
 
-[node name="RerollInfoLabel" type="Label" parent="MarginContainer/AspectRatioContainer/HBoxContainer/LeftPanel/MarginContainer/VBoxContainer/RulesList"]
+[node name="RerollInfoLabel" type="Label" parent="MarginContainer/AspectRatioContainer/HBoxContainer/LeftPanel/MarginContainer/VBoxContainer/RulesList" unique_id=1281370382]
 custom_minimum_size = Vector2(20, 0)
 layout_mode = 2
 theme_override_font_sizes/font_size = 10
 autowrap_mode = 3
 
-[node name="RulesScroll" type="ScrollContainer" parent="MarginContainer/AspectRatioContainer/HBoxContainer/LeftPanel/MarginContainer/VBoxContainer/RulesList"]
+[node name="RulesScroll" type="ScrollContainer" parent="MarginContainer/AspectRatioContainer/HBoxContainer/LeftPanel/MarginContainer/VBoxContainer/RulesList" unique_id=1976969130]
 layout_mode = 2
 size_flags_vertical = 3
 
-[node name="VBoxContainer" type="VBoxContainer" parent="MarginContainer/AspectRatioContainer/HBoxContainer/LeftPanel/MarginContainer/VBoxContainer/RulesList/RulesScroll"]
+[node name="VBoxContainer" type="VBoxContainer" parent="MarginContainer/AspectRatioContainer/HBoxContainer/LeftPanel/MarginContainer/VBoxContainer/RulesList/RulesScroll" unique_id=2012822406]
 layout_mode = 2
 size_flags_horizontal = 3
 
-[node name="Middle" type="CenterContainer" parent="MarginContainer/AspectRatioContainer/HBoxContainer"]
+[node name="Middle" type="CenterContainer" parent="MarginContainer/AspectRatioContainer/HBoxContainer" unique_id=207401264]
 custom_minimum_size = Vector2(460, 0)
 layout_mode = 2
 
-[node name="Control" type="Control" parent="MarginContainer/AspectRatioContainer/HBoxContainer/Middle"]
+[node name="Control" type="Control" parent="MarginContainer/AspectRatioContainer/HBoxContainer/Middle" unique_id=1793281392]
 layout_mode = 2
 
-[node name="RemoteTransform2D" type="RemoteTransform2D" parent="MarginContainer/AspectRatioContainer/HBoxContainer/Middle/Control"]
+[node name="RemoteTransform2D" type="RemoteTransform2D" parent="MarginContainer/AspectRatioContainer/HBoxContainer/Middle/Control" unique_id=870942756]
 remote_path = NodePath("../../../../../../Board")
 
-[node name="MateLabel" type="Label" parent="MarginContainer/AspectRatioContainer/HBoxContainer/Middle"]
+[node name="MateLabel" type="Label" parent="MarginContainer/AspectRatioContainer/HBoxContainer/Middle" unique_id=580054917]
 layout_mode = 2
 label_settings = SubResource("LabelSettings_cela1")
 horizontal_alignment = 1
 
-[node name="RightPanel" type="PanelContainer" parent="MarginContainer/AspectRatioContainer/HBoxContainer"]
+[node name="RightPanel" type="PanelContainer" parent="MarginContainer/AspectRatioContainer/HBoxContainer" unique_id=892775247]
 layout_mode = 2
 size_flags_horizontal = 3
 
-[node name="MarginContainer" type="MarginContainer" parent="MarginContainer/AspectRatioContainer/HBoxContainer/RightPanel"]
+[node name="MarginContainer" type="MarginContainer" parent="MarginContainer/AspectRatioContainer/HBoxContainer/RightPanel" unique_id=1061070257]
 layout_mode = 2
 theme_override_constants/margin_left = 6
 theme_override_constants/margin_top = 6
 theme_override_constants/margin_right = 6
 theme_override_constants/margin_bottom = 6
 
-[node name="VBoxContainer" type="VBoxContainer" parent="MarginContainer/AspectRatioContainer/HBoxContainer/RightPanel/MarginContainer"]
+[node name="VBoxContainer" type="VBoxContainer" parent="MarginContainer/AspectRatioContainer/HBoxContainer/RightPanel/MarginContainer" unique_id=1474903748]
 layout_mode = 2
 
-[node name="GameHistoryLabel" type="Label" parent="MarginContainer/AspectRatioContainer/HBoxContainer/RightPanel/MarginContainer/VBoxContainer"]
+[node name="GameHistoryLabel" type="Label" parent="MarginContainer/AspectRatioContainer/HBoxContainer/RightPanel/MarginContainer/VBoxContainer" unique_id=557963024]
 custom_minimum_size = Vector2(40, 25)
 layout_mode = 2
 text = "Game History"
@@ -176,13 +176,13 @@ horizontal_alignment = 1
 vertical_alignment = 1
 autowrap_mode = 3
 
-[node name="GameHistory" type="GameHistory" parent="MarginContainer/AspectRatioContainer/HBoxContainer/RightPanel/MarginContainer/VBoxContainer" node_paths=PackedStringArray("content_list")]
+[node name="GameHistory" type="GameHistory" parent="MarginContainer/AspectRatioContainer/HBoxContainer/RightPanel/MarginContainer/VBoxContainer" unique_id=1254610248 node_paths=PackedStringArray("content_list")]
 content_list = NodePath("MarginContainer/VBoxContainer")
 layout_mode = 2
 size_flags_vertical = 3
 horizontal_scroll_mode = 3
 
-[node name="MarginContainer" type="MarginContainer" parent="MarginContainer/AspectRatioContainer/HBoxContainer/RightPanel/MarginContainer/VBoxContainer/GameHistory"]
+[node name="MarginContainer" type="MarginContainer" parent="MarginContainer/AspectRatioContainer/HBoxContainer/RightPanel/MarginContainer/VBoxContainer/GameHistory" unique_id=2035975620]
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_vertical = 3
@@ -191,7 +191,7 @@ theme_override_constants/margin_top = 3
 theme_override_constants/margin_right = 3
 theme_override_constants/margin_bottom = 3
 
-[node name="VBoxContainer" type="VBoxContainer" parent="MarginContainer/AspectRatioContainer/HBoxContainer/RightPanel/MarginContainer/VBoxContainer/GameHistory/MarginContainer"]
+[node name="VBoxContainer" type="VBoxContainer" parent="MarginContainer/AspectRatioContainer/HBoxContainer/RightPanel/MarginContainer/VBoxContainer/GameHistory/MarginContainer" unique_id=615248574]
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_vertical = 3
