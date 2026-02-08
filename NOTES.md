@@ -39,7 +39,7 @@ to the precise definitions of the terminology.
 - [x] pieces with the same value cant take each other
 - [x] pawns are immortal
 - [ ] pawns can move diagonally even with no piece there
-- [ ] a pawn can do 1 free non taking moves in per turn(free: doesn't use turn move)
+- [x] a pawn can do 1 free non taking moves in per turn(free: doesn't use turn move)
 - [x] king can castle with any piece
 - [ ] knights can do the walks of pawns
 - [ ] pieces can't move to lonely spaces
@@ -85,7 +85,7 @@ to the precise definitions of the terminology.
 - [ ] on any capture, the pieces with the highest possible moves are removed
 - [ ] any piece that can move 6 spaces long is removed
 - [ ] nobody can do takes
-- [ ] no piece can move less than 3 manhattan distance
+- [x] no piece can move less than 3 manhattan distance
 - [ ] piece moves have to move a prime king distance
 - [ ] each piece has the moves of the piece directly behind it instead of it's own
       (not considering this rule)(if it is nothing then they have their own)
@@ -93,7 +93,7 @@ to the precise definitions of the terminology.
 - [ ] knights can also move exactly 3 in a cardinal direction
 - [ ] board wraps around vertically, but you cant take through the wrap-around
 - [ ] you can spend your turn to make an extra move in your next turn
-- [ ] only pieces in a rectangle made by opposing kings can move
+- [x] only pieces in a rectangle made by opposing kings can move
 - [ ] after moving a piece, if it does not threaten a piece then it has to move again
 - [ ] the player with more pieces has to sacrifice a piece(if possible in 1 move)
       (sacrifice: move it to a place where it can be attacked by an enemy but an
@@ -115,12 +115,16 @@ to the precise definitions of the terminology.
 - [ ] pawn's moves are replaced by checkers pieces moves
 - [ ] takes cannot happen between pawns and non pawns
 - [ ] moving a lonely piece turns it into a king (or back) (doesn't affect king)
-- [ ] swap value of king and queen
+- [x] swap value of king and queen
 - [ ] kings cant take each other and if a king takes a piece, it instead gets turned into a king
 - [ ] can discard own piece instead of moving
 - [ ] taking a piece lets the victim player do a move
 - [x] rook moves are jumping
 - [x] bishop moves are jumping
+- [x] when moving, you leave behind a link at the starting pos
+- [ ] any move will place links to the moving piece at all pieces adjacent to the starting pos
+- [ ] each player must alternate moving to a light or dark square
+- [x] pieces must move into some rectangle formed by pieces of the same kind
 
 
 

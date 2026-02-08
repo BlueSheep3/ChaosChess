@@ -80,8 +80,6 @@ impl RuleSet {
 		// there must not exist rules that will make this process not converge
 		// it is up to the creator of the rules to ensure this
 		for _ in 0..100 {
-			// FIXME this may try to add a new rule when there are not enough rules enabled
-			// if Rule::TwoMoreRules is enabled
 			match self.vec.len().cmp(&self.correct_rule_count()) {
 				Ordering::Less => self.vec.push(get_random_rule_not_in_ruleset(self, rng)),
 				Ordering::Equal => return,
@@ -119,6 +117,10 @@ fn get_random_rule_not_in_ruleset(ruleset: &RuleSet, rng: &mut ChaCha12Rng) -> R
 	let mut enabled = ruleset.enabled;
 	for rule in &ruleset.vec {
 		enabled &= !(1 << rule.id());
+	}
+
+	if enabled == 0 {
+		return Rule::Nothing;
 	}
 
 	let count = enabled.count_ones();
@@ -302,5 +304,25 @@ rules! {
 	[
 		24, PawnWalkExtraMove, "Free Pawn Walks",
 		"Doing a pawn walk gives you an extra move. (That one can't give you another one)", "",
+	];
+	[
+		25, MovingLeavesBehingLink, "Afterimages",
+		"When moving, you leave behind a link at the position you moved from.", "",
+	];
+	[
+		26, MoveAtLeast3ManhattenDist, "Sprinting",
+		"All moves must be at least 3 Manhatten distance long.", "",
+	];
+	[
+		27, KingQueenSwapValue, "Royal Exchange",
+		"The values of kings and queens are swapped.", "",
+	];
+	[
+		28, OnlyMoveFromKingRectangle, "Enclosed Kingdom",
+		"If there are at least 2 kings, you can only move pieces from inside a rectangle formed by any 2 kings.", "",
+	];
+	[
+		29, OnlyMoveToPieceRectangle, "Gathering Groups",
+		"When moving a piece, if there are at least 2 of its kind, you can only move it to inside a rectangle formed by any 2 of its kind.", "",
 	];
 }

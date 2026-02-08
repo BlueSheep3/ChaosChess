@@ -104,6 +104,16 @@ impl Pos {
 		}
 		vec
 	}
+
+	pub fn is_in_rectangle(self, a: Self, b: Self) -> bool {
+		fn order(a: u8, b: u8) -> [u8; 2] {
+			if a <= b { [a, b] } else { [b, a] }
+		}
+
+		let [xmin, xmax] = order(a.x(), b.x());
+		let [ymin, ymax] = order(a.y(), b.y());
+		(xmin..=xmax).contains(&self.x()) && (ymin..=ymax).contains(&self.y())
+	}
 }
 
 impl Display for Pos {

@@ -47,3 +47,13 @@ fn queue_free_children(node: &Node) {
 		child.queue_free();
 	}
 }
+
+/// Returns all pairs of values in the slice.
+/// Does not return pairs containing the same value twice (unless the slice contains them twice).
+/// Does not return the same pair but with switched order.
+#[rustfmt::skip]
+fn all_pairs<T>(slice: &[T]) -> impl Iterator<Item = [&T; 2]> {
+	slice.iter().enumerate().flat_map(|(i, a)| {
+		slice.iter().skip(i + 1).map(move |b| [a, b])
+	})
+}

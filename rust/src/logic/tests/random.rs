@@ -97,3 +97,85 @@ fn game1() {
 		]),
 	);
 }
+
+#[test]
+fn game2() {
+	action_sequence(
+		(STANDARD, 5, 0xdc5e6f6441cf3fb6, 0x1fbfffff, true),
+		&[
+			PawnWalkExtraMove,
+			FileMirroredTakes,
+			OnlyMoveFromKingRectangle,
+		],
+		Box::new([
+			A(W, Mov("b1c1"), New, false),
+			A(W, Mov("b2c3"), New, false),
+			A(W, Mov("c2c3"), New, false),
+			A(W, Mov("e2e4"), Same, true),
+			A(W, Mov("d7e7"), New, false),
+			A(W, Mov("e4e5"), New, true),
+			A(B, Mov("e7e6"), Same, true),
+			A(B, Mov("e8e7"), New, true),
+			A(W, Mov("e5d6"), New, true),
+			A(B, Mov("e7d6"), Same, true),
+			A(B, Reroll(1, TeleportingKnight), New, true),
+			A(W, Mov("d1f3"), New, true),
+			A(B, Mov("d6c5"), New, false),
+			A(B, Mov("d6d5"), New, true),
+			A(W, Mov("e1e2"), New, true),
+			A(B, Mov("d5c6"), New, true),
+			A(W, Mov("e2e3"), Same, true),
+			A(W, Reroll(0, ImmortalPawns), New, true),
+			A(B, Mov("c6c5"), New, true),
+			A(W, Mov("e3f4"), New, true),
+			A(B, Mov("c5c4"), New, true),
+			A(W, Mov("f4g3"), New, true),
+			A(B, Mov("c4c5"), Same, true),
+			A(B, Reroll(0, LonelyCantMove), New, true),
+			A(W, Mov("f3f5"), New, true),
+			F("rnbq1bnr/pppp1ppp/8/2!k2!Q2/8/6!K1/PPPP1PPP/RNB2BNR"),
+			C(false),
+			M(MateState::Stalemate),
+		]),
+	);
+
+	// same as the game above, except the last move correctly delivers checkmate
+	action_sequence(
+		(STANDARD, 5, 0xdc5e6f6441cf3fb6, 0x1fbfffff, true),
+		&[
+			PawnWalkExtraMove,
+			FileMirroredTakes,
+			OnlyMoveFromKingRectangle,
+		],
+		Box::new([
+			A(W, Mov("b1c1"), New, false),
+			A(W, Mov("b2c3"), New, false),
+			A(W, Mov("c2c3"), New, false),
+			A(W, Mov("e2e4"), Same, true),
+			A(W, Mov("d7e7"), New, false),
+			A(W, Mov("e4e5"), New, true),
+			A(B, Mov("e7e6"), Same, true),
+			A(B, Mov("e8e7"), New, true),
+			A(W, Mov("e5d6"), New, true),
+			A(B, Mov("e7d6"), Same, true),
+			A(B, Reroll(1, TeleportingKnight), New, true),
+			A(W, Mov("d1f3"), New, true),
+			A(B, Mov("d6c5"), New, false),
+			A(B, Mov("d6d5"), New, true),
+			A(W, Mov("e1e2"), New, true),
+			A(B, Mov("d5c6"), New, true),
+			A(W, Mov("e2e3"), Same, true),
+			A(W, Reroll(0, ImmortalPawns), New, true),
+			A(B, Mov("c6c5"), New, true),
+			A(W, Mov("e3f4"), New, true),
+			A(B, Mov("c5c4"), New, true),
+			A(W, Mov("f4g3"), New, true),
+			A(B, Mov("c4c5"), Same, true),
+			A(B, Reroll(0, LonelyCantMove), New, true),
+			A(W, Mov("f3c3"), New, true),
+			F("rnbq1bnr/pppp1ppp/8/2!k5/8/2!Q3!K1/PPPP1PPP/RNB2BNR"),
+			C(true),
+			M(MateState::Checkmate),
+		]),
+	);
+}

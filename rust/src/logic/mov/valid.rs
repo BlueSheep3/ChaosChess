@@ -2,13 +2,16 @@ use super::{
 	forward,
 	possible::{self, MoveProp, TakingType},
 };
-use crate::logic::{
-	BOARD_LEN, PlayerColor, Rule, WinState,
-	board::{Board, PieceInst},
-	mov::Move,
-	piece::{Piece, PieceColor, PieceKind, PieceValue},
-	pos::Pos,
-	rule::RuleSet,
+use crate::{
+	all_pairs,
+	logic::{
+		BOARD_LEN, PlayerColor, Rule, WinState,
+		board::{Board, PieceInst},
+		mov::Move,
+		piece::{Piece, PieceColor, PieceKind, PieceValue},
+		pos::Pos,
+		rule::RuleSet,
+	},
 };
 use godot::prelude::Vector2i;
 use std::borrow::Cow::{self, Borrowed, Owned};
@@ -84,10 +87,21 @@ pub fn try_valid_regular_move(
 	// # VALIDITY CHECKS #
 	// ###################
 
+	if rules.has(Rule::MoveAtLeast3ManhattenDist) {
+		let abs = mov.delta().abs();
+		if abs.x + abs.y < 3 {
+			return None;
+		}
+	}
+
 	if rules.has(Rule::NoMoveWithPieceInFront)
 		&& let Some(infront) = mov.from.add([0, forward(from_piece.color)])
 		&& board.pieces.get(infront).is_some()
 	{
+		return None;
+	}
+
+	if !is_jumping && is_move_between_blocked(&board, mov, from_piece, rules) {
 		return None;
 	}
 
@@ -101,8 +115,38 @@ pub fn try_valid_regular_move(
 		return None;
 	}
 
-	if !is_jumping && is_move_between_blocked(&board, mov, from_piece, rules) {
-		return None;
+	if rules.has(Rule::OnlyMoveFromKingRectangle) {
+		let positions = board
+			.pieces
+			.unordered_inst_iter()
+			.filter(|p| p.piece().kind == PieceKind::King)
+			.map(|p| p.pos())
+			.collect::<Vec<_>>();
+
+		let mut pairs = all_pairs(&positions).peekable();
+		let at_least_one_pair = pairs.peek().is_some();
+		let in_rectangle = pairs.any(|[&a, &b]| mov.from.is_in_rectangle(a, b));
+
+		if at_least_one_pair && !in_rectangle {
+			return None;
+		}
+	}
+
+	if rules.has(Rule::OnlyMoveToPieceRectangle) {
+		let positions = board
+			.pieces
+			.unordered_inst_iter()
+			.filter(|p| p.piece().kind == from_piece.kind)
+			.map(|p| p.pos())
+			.collect::<Vec<_>>();
+
+		let mut pairs = all_pairs(&positions).peekable();
+		let at_least_one_pair = pairs.peek().is_some();
+		let in_rectangle = pairs.any(|[&a, &b]| mov.to.is_in_rectangle(a, b));
+
+		if at_least_one_pair && !in_rectangle {
+			return None;
+		}
 	}
 
 	// #####################
@@ -347,6 +391,10 @@ fn maybe_relocate_and_link_regular_move(board: &mut Board, mov: Move, rules: &Ru
 fn link_regular_move(board: &mut Board, mov: Move, piece: Piece, id: usize, rules: &RuleSet) {
 	let delta = mov.delta();
 
+	if rules.has(Rule::MovingLeavesBehingLink) {
+		board.push_future_link(mov.from, id, false);
+	}
+
 	// place en passant link on pawn double move or straights if the rule is enabled
 	if (possible::is_pawn_double_move(piece, delta, rules)
 		|| rules.has(Rule::EnPassantableStraights))
@@ -426,7 +474,7 @@ fn kill_piece(
 		}
 	}
 
-	let has_taken_king = victim.piece().get_value(rules) == PieceValue::Infinity;
+	let has_taken_king = victim.piece().get_value(rules) == PieceValue::INFINITY;
 	let mut win_state = match (has_taken_king, victim.piece().color) {
 		(false, _) => WinState::new(false, false),
 		(true, PieceColor::White) => WinState::new(true, false),

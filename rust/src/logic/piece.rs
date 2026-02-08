@@ -1,4 +1,4 @@
-use super::{PlayerColor, rule::RuleSet};
+use super::{PlayerColor, Rule, rule::RuleSet};
 use godot::prelude::GodotConvert;
 
 #[derive(Debug, Clone, Copy)]
@@ -29,9 +29,10 @@ pub enum PieceColor {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-pub enum PieceValue {
-	Nat(u8),
-	Infinity,
+pub struct PieceValue(u8);
+
+impl PieceValue {
+	pub const INFINITY: Self = Self(u8::MAX);
 }
 
 impl Piece {
@@ -53,14 +54,25 @@ impl Piece {
 		}
 	}
 
-	pub fn get_value(self, _rules: &RuleSet) -> PieceValue {
+	pub fn get_value(mut self, rules: &RuleSet) -> PieceValue {
+		use PieceKind as K;
+		use PieceValue as V;
+
+		if rules.has(Rule::KingQueenSwapValue) {
+			match self.kind {
+				K::Queen => self.kind = K::King,
+				K::King => self.kind = K::Queen,
+				_ => (),
+			}
+		}
+
 		match self.kind {
-			PieceKind::Pawn => PieceValue::Nat(1),
-			PieceKind::Knight => PieceValue::Nat(3),
-			PieceKind::Bishop => PieceValue::Nat(3),
-			PieceKind::Rook => PieceValue::Nat(5),
-			PieceKind::Queen => PieceValue::Nat(9),
-			PieceKind::King => PieceValue::Infinity,
+			K::Pawn => V(1),
+			K::Knight => V(3),
+			K::Bishop => V(3),
+			K::Rook => V(5),
+			K::Queen => V(9),
+			K::King => V::INFINITY,
 		}
 	}
 
