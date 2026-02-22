@@ -8,16 +8,25 @@ authors = ["BlueSheep3"]
 crate-type = ["cdylib"]
 
 [features]
+# you must enable this feature when compiling to android
+android = [
+	# there is currently a bug that requires this feature to be enabled:
+	# https://github.com/godot-rust/gdext/issues/1423#issuecomment-3829488640
+	"godot/experimental-threads",
+]
+# you must enable this feature when compiling to web assembly
+wasm = [
+	"godot/experimental-wasm",
+	"godot/lazy-function-tables",
+]
+# some websites don't like multithreading, so you can disable it here
+# the wasm feature must be enabled when enabling this one
 nothreads = ["godot/experimental-wasm-nothreads"]
 
 
 [dependencies.godot]
 version = "0.4"
-features = [
-	"api-4-5",
-	"experimental-wasm",
-	"lazy-function-tables",
-]
+features = ["api-4-5"]
 
 [dependencies]
 rand = "0.9"

@@ -1,5 +1,7 @@
 rust/target/
 exports/
+result
+godot/android/
 
 # godot .gitignore template from:
 # https://github.com/github/gitignore/blob/main/Godot.gitignore

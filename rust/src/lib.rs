@@ -11,6 +11,13 @@
 #![warn(clippy::suspicious_to_owned)]
 #![warn(clippy::unused_trait_names)]
 
+#[cfg(all(target_os = "android", not(feature = "android")))]
+compile_error!("to compile for android, enable the 'android' feature");
+#[cfg(all(target_family = "wasm", not(feature = "wasm")))]
+compile_error!("to compile for web assembly, enable the 'wasm' feature");
+#[cfg(all(feature = "nothreads", not(feature = "wasm")))]
+compile_error!("must have feature 'wasm' enabled to enable 'nothreads'");
+
 mod ingame;
 mod logic;
 mod macros;
