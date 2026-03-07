@@ -341,3 +341,26 @@ fn pawns_cannot_take_empty_during_swap_rule() {
 		]),
 	);
 }
+
+#[test]
+fn reroll_nothing_rule_failsafe() {
+	let gamestate = action_sequence(
+		(
+			STANDARD,
+			1,
+			0x3f9b830, // this actually checks whether the random calls are correct
+			1 << TwoMoreRules.id() | 1 << KingQueenSwapValue.id() | 1 << JumpingRooks.id(),
+			false,
+		),
+		&[KingQueenSwapValue, JumpingRooks],
+		Box::new([
+			A(W, Mov("a2a3"), Same, true),
+			A(W, Reroll(0, TwoMoreRules), New, true),
+		]),
+	);
+	// Nothing shows up as one of the rules as a failsafe, despite not being enabled
+	assert_eq!(
+		gamestate.rules.vec,
+		vec![TwoMoreRules, JumpingRooks, KingQueenSwapValue, Nothing],
+	);
+}

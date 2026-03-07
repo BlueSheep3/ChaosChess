@@ -155,8 +155,12 @@ fn pos_nth_one(mut mask: u128, mut index: u16) -> u16 {
 }
 
 impl RuleSet {
-	pub const DEFAULT_CURRENT_ENABLED: u128 =
-		((1 << MAX_RULE_COUNT) - 1) & !(1 << Rule::Nothing.id());
+	pub const DEFAULT_CURRENT_ENABLED: u128 = ((1 << MAX_RULE_COUNT) - 1)
+		& !(1 << Rule::Nothing.id())
+		// these rules change gameplay very drastically, so they are disabled by default
+		// you can still turn them on in the options though (once the options actually exist)
+		& !(1 << Rule::TakingSwaps.id())
+		& !(1 << Rule::RankMirroredTakes.id());
 }
 
 macro_rules! rules {

@@ -111,7 +111,6 @@ to the precise definitions of the terminology.
 - [x] takes are mirrored along ranks
 - [x] takes are mirrored along files
 - [x] increase rule count by 2 while this rule is active
-- [ ] if you can take a piece, you have to
 - [ ] pawn's moves are replaced by checkers pieces moves
 - [ ] takes cannot happen between pawns and non pawns
 - [ ] moving a lonely piece turns it into a king (or back) (doesn't affect king)
@@ -125,6 +124,18 @@ to the precise definitions of the terminology.
 - [ ] any move will place links to the moving piece at all pieces adjacent to the starting pos
 - [ ] each player must alternate moving to a light or dark square
 - [x] pieces must move into some rectangle formed by pieces of the same kind
+- [ ] knights move like knightriders (also change value)
+- [ ] swap taking and walking moves of pawns
+- [ ] when taking with a move N manhatten distance long,
+      destroy all pieces less than N manhatten distance away from the start of the move
+- [ ] when taking with a queen, destroy itself and all adjacent (8) pieces with lower value
+- [ ] pawns can *take* forward like a rook
+- [ ] taking a piece, kills all adjacent pieces of the attackers color
+- [ ] activate king of the hill, once all kings (of that color) are at rank 1
+
+<!-- not clear how to implement these rules -->
+- [ ] if you can take a piece, you have to
+- [ ] all moves that deliver check are illegal, except if it's a mate
 
 
 

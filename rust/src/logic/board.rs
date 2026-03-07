@@ -85,13 +85,17 @@ impl Board {
 pub use pieces_internals::{PieceInst, PieceInstMut, Pieces};
 mod pieces_internals {
 	use super::{BOARD_LEN, Move, Piece, Pos};
-	use std::collections::HashMap;
 
 	#[derive(Debug, Clone, Default)]
 	pub struct Pieces {
-		id_lookup: HashMap<usize, (Pos, Piece)>,
+		// Make sure to NEVER clean up any existing None values,
+		// because you are not allowed to assign an id to a new piece
+		// that was previously used by another piece.
+		// For example: a link might still reference a dead piece.
+		// Also, the length of this is used to assign new ids.
+		id_lookup: Vec<Option<(Pos, Piece)>>,
+
 		pos_to_id: Box<[[Option<usize>; BOARD_LEN]; BOARD_LEN]>,
-		next_piece_id: usize,
 	}
 
 	#[derive(Debug, Clone, Copy)]
@@ -102,9 +106,9 @@ mod pieces_internals {
 
 	#[derive(Debug)]
 	pub struct PieceInstMut<'a> {
-		id_lookup: &'a mut HashMap<usize, (Pos, Piece)>,
+		id_lookup: &'a mut Vec<Option<(Pos, Piece)>>,
 		pos_to_id: &'a mut [[Option<usize>; BOARD_LEN]; BOARD_LEN],
-		this_id: usize,
+		id: usize,
 	}
 
 	#[allow(dead_code)]
@@ -115,20 +119,18 @@ mod pieces_internals {
 			if id.is_some() {
 				return None;
 			}
-			let id = *id.insert(self.next_piece_id);
-			self.next_piece_id += 1;
-
-			self.id_lookup.insert(id, (pos, piece));
+			let id = *id.insert(self.id_lookup.len());
+			self.id_lookup.push(Some((pos, piece)));
 			Some(PieceInstMut {
 				id_lookup: &mut self.id_lookup,
 				pos_to_id: &mut self.pos_to_id,
-				this_id: id,
+				id,
 			})
 		}
 
 		pub fn get(&self, pos: Pos) -> Option<PieceInst<'_>> {
 			let id = self.pos_to_id[pos.y() as usize][pos.x() as usize]?;
-			let pos_piece = self.id_lookup.get(&id).unwrap();
+			let pos_piece = self.id_lookup[id].as_ref().unwrap();
 			Some(PieceInst { pos_piece, id })
 		}
 
@@ -137,23 +139,21 @@ mod pieces_internals {
 			Some(PieceInstMut {
 				id_lookup: &mut self.id_lookup,
 				pos_to_id: &mut self.pos_to_id,
-				this_id: id,
+				id,
 			})
 		}
 
 		pub fn by_id(&self, id: usize) -> Option<PieceInst<'_>> {
-			let pos_piece = self.id_lookup.get(&id)?;
+			let pos_piece = self.id_lookup.get(id)?.as_ref()?;
 			Some(PieceInst { pos_piece, id })
 		}
 
 		pub fn by_id_mut(&mut self, id: usize) -> Option<PieceInstMut<'_>> {
-			if !self.id_lookup.contains_key(&id) {
-				return None;
-			}
+			_ = self.id_lookup.get(id)?.as_ref()?;
 			Some(PieceInstMut {
 				id_lookup: &mut self.id_lookup,
 				pos_to_id: &mut self.pos_to_id,
-				this_id: id,
+				id,
 			})
 		}
 
@@ -171,10 +171,10 @@ mod pieces_internals {
 			let id_a = self.pos_to_id[a.y() as usize][a.x() as usize];
 			let id_b = self.pos_to_id[b.y() as usize][b.x() as usize];
 			if let Some(id_a) = id_a {
-				self.id_lookup.get_mut(&id_a).unwrap().0 = b;
+				self.id_lookup[id_a].as_mut().unwrap().0 = b;
 			}
 			if let Some(id_b) = id_b {
-				self.id_lookup.get_mut(&id_b).unwrap().0 = a;
+				self.id_lookup[id_b].as_mut().unwrap().0 = a;
 			}
 			self.pos_to_id[a.y() as usize][a.x() as usize] = id_b;
 			self.pos_to_id[b.y() as usize][b.x() as usize] = id_a;
@@ -196,7 +196,9 @@ mod pieces_internals {
 		pub fn unordered_inst_iter(&self) -> impl Iterator<Item = PieceInst<'_>> {
 			self.id_lookup
 				.iter()
-				.map(|(&id, pos_piece)| PieceInst { pos_piece, id })
+				.enumerate()
+				.filter_map(|(id, p)| p.as_ref().map(|p| (id, p)))
+				.map(|(id, pos_piece)| PieceInst { pos_piece, id })
 		}
 	}
 
@@ -217,7 +219,7 @@ mod pieces_internals {
 	#[allow(dead_code)]
 	impl<'a> PieceInstMut<'a> {
 		pub fn pos_piece(&self) -> &(Pos, Piece) {
-			self.id_lookup.get(&self.this_id).unwrap()
+			self.id_lookup[self.id].as_ref().unwrap()
 		}
 
 		pub fn pos(&self) -> &Pos {
@@ -229,11 +231,11 @@ mod pieces_internals {
 		}
 
 		pub fn piece_mut(&mut self) -> &mut Piece {
-			&mut self.id_lookup.get_mut(&self.this_id).unwrap().1
+			&mut self.id_lookup[self.id].as_mut().unwrap().1
 		}
 
 		pub const fn id(&self) -> usize {
-			self.this_id
+			self.id
 		}
 
 		#[must_use]
@@ -246,26 +248,23 @@ mod pieces_internals {
 			let [from_x, from_y] = [from_pos.x() as usize, from_pos.y() as usize];
 
 			self.pos_to_id[from_y][from_x] = None;
-			self.pos_to_id[to_y][to_x] = Some(self.this_id);
+			self.pos_to_id[to_y][to_x] = Some(self.id);
 
-			self.id_lookup.get_mut(&self.this_id).unwrap().0 = pos;
+			self.id_lookup[self.id].as_mut().unwrap().0 = pos;
 			true
 		}
 
 		pub fn remove(self) {
 			let pos = *self.pos();
 			self.pos_to_id[pos.y() as usize][pos.x() as usize] = None;
-			self.id_lookup.remove(&self.this_id);
+			self.id_lookup[self.id] = None;
 		}
 
-		pub fn into_shared<'b>(self) -> PieceInst<'b>
-		where
-			'a: 'b,
-		{
-			let pos_piece = self.id_lookup.get(&self.this_id).unwrap();
+		pub fn into_shared(self) -> PieceInst<'a> {
+			let pos_piece = self.id_lookup[self.id].as_ref().unwrap();
 			PieceInst {
 				pos_piece,
-				id: self.this_id,
+				id: self.id,
 			}
 		}
 	}

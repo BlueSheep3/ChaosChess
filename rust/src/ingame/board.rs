@@ -5,6 +5,7 @@ use super::{
 use crate::{connect_signal, logic, queue_free_children};
 use godot::{
 	classes::{InputEvent, InputEventMouseButton, InputEventMouseMotion},
+	global::MouseButton,
 	prelude::*,
 };
 use rand::SeedableRng as _;
@@ -63,10 +64,12 @@ impl INode2D for Board {
 		}
 		match_class! { event,
 			button @ InputEventMouseButton => {
-				if button.is_pressed() {
-					self.input_press_mouse_button(button.get_position());
-				} else if button.is_released() {
-					self.input_release_mouse_button(button.get_position());
+				if button.get_button_index() == MouseButton::LEFT {
+					if button.is_pressed() {
+						self.input_press_mouse_button(button.get_position());
+					} else if button.is_released() {
+						self.input_release_mouse_button(button.get_position());
+					}
 				}
 			},
 			motion @ InputEventMouseMotion => {
@@ -82,6 +85,11 @@ impl Board {
 	// ##################
 
 	fn input_press_mouse_button(&mut self, mouse_pos: Vector2) {
+		// do not pick up a piece if you already have one
+		if self.floating_piece.is_some() {
+			return;
+		}
+
 		let local_pos = self.base().to_local(mouse_pos);
 		let Some(pos) = local_pos_to_logic_pos(local_pos) else {
 			return;

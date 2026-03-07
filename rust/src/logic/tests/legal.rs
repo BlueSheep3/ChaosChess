@@ -160,3 +160,6 @@ fn minmax_cant_do_losing_moves() {
 		]),
 	);
 }
+
+// TODO test that when rerolling into a stalemate,
+// it will try exactly twice to reroll that rule again
