@@ -155,12 +155,15 @@ fn pos_nth_one(mut mask: u128, mut index: u16) -> u16 {
 }
 
 impl RuleSet {
-	pub const DEFAULT_CURRENT_ENABLED: u128 = ((1 << MAX_RULE_COUNT) - 1)
+	pub const ALL_CURRENT_ENABLED: u128 = (1 << MAX_RULE_COUNT) - 1;
+
+	pub const DEFAULT_CURRENT_ENABLED: u128 = Self::ALL_CURRENT_ENABLED
 		& !(1 << Rule::Nothing.id())
 		// these rules change gameplay very drastically, so they are disabled by default
 		// you can still turn them on in the options though (once the options actually exist)
 		& !(1 << Rule::TakingSwaps.id())
-		& !(1 << Rule::RankMirroredTakes.id());
+		& !(1 << Rule::RankMirroredTakes.id())
+		& !(1 << Rule::DoubleMoves.id());
 }
 
 macro_rules! rules {
@@ -328,5 +331,21 @@ rules! {
 	[
 		29, OnlyMoveToPieceRectangle, "Gathering Groups",
 		"When moving a piece, if there are at least 2 of its kind, you can only move it to inside a rectangle formed by any 2 of its kind.", "",
+	];
+	[
+		30, DoubleMoves, "Double Moves",
+		"You get 2 moves per turn.", "",
+	];
+	[
+		31, PawnForwardRookTake, "Hyperspeed Pawns",
+		"Pawns can take forward like a rook.", "",
+	];
+	[
+		32, SelfExplodingTakes, "Explosive Pieces",
+		"Taking a piece kills all adjacent pieces of the attackers color.", "",
+	];
+	[
+		33, CopyMovesFromBehind, "Copycat",
+		"Each piece has the moves of the piece directly behind it instead of its own. (or its regular moves)", "",
 	];
 }

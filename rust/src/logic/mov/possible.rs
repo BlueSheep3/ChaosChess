@@ -10,11 +10,17 @@ use std::{cmp::Ordering, mem};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MoveProp {
+	// Invariant: must be straight
 	Castle,
-	Regular {
-		taking_type: TakingType,
-		is_jumping: bool,
-	},
+	Regular(RegularMoveProp),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RegularMoveProp {
+	pub taking_type: TakingType,
+	pub is_jumping: bool,
+	// Invariant: if this is true, the move must be straight
+	pub en_passant_trail: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -29,26 +35,12 @@ pub enum TakingType {
 impl Ord for MoveProp {
 	fn cmp(&self, other: &Self) -> Ordering {
 		// 1. Castle has higher priority than Regular
-		// 2. taking_type is more important than is_jumping
-		// 3. is_jumping is inverted from it's regular Ord impl
 
 		match (self, other) {
 			(Self::Castle, Self::Castle) => Ordering::Equal,
 			(Self::Castle, _) => Ordering::Less,
 			(_, Self::Castle) => Ordering::Greater,
-			(
-				Self::Regular {
-					taking_type: ttl,
-					is_jumping: ijl,
-				},
-				Self::Regular {
-					taking_type: ttr,
-					is_jumping: ijr,
-				},
-			) => match ttl.cmp(ttr) {
-				Ordering::Equal => ijr.cmp(ijl), // reversed comparison
-				o => o,
-			},
+			(Self::Regular(reg_left), Self::Regular(reg_right)) => reg_left.cmp(reg_right),
 		}
 	}
 }
@@ -58,9 +50,45 @@ impl PartialOrd for MoveProp {
 	}
 }
 
+// this expresses the priority of each MoveProp.
+// if X < Y, then X has a higher priority than Y.
+// this is so that [T]::sort will put them in the correct order.
+impl Ord for RegularMoveProp {
+	fn cmp(&self, other: &Self) -> Ordering {
+		// 1. taking_type is more important than is_jumping
+		// 2. is_jumping is more important than en_passant_trail
+		// 3. jumping moves have priority over grounded moves
+		// 4. moves that don't leave en passant trails have priority over ones that do
+
+		let Self {
+			taking_type: ttl,
+			is_jumping: ijl,
+			en_passant_trail: eptl,
+		} = self;
+		let Self {
+			taking_type: ttr,
+			is_jumping: ijr,
+			en_passant_trail: eptr,
+		} = other;
+		match ttl.cmp(ttr) {
+			// note the reversed comparison
+			Ordering::Equal => match ijr.cmp(ijl) {
+				Ordering::Equal => eptl.cmp(eptr),
+				o => o,
+			},
+			o => o,
+		}
+	}
+}
+impl PartialOrd for RegularMoveProp {
+	fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+		Some(self.cmp(other))
+	}
+}
+
 impl Ord for TakingType {
 	// 1. Take has higher priority than Walk
-	// 2. can_en_passant is inverted from it's regular Ord impl
+	// 2. moves that can en passant have priority over ones that can't
 
 	fn cmp(&self, other: &Self) -> Ordering {
 		match (self, other) {
@@ -85,32 +113,43 @@ impl PartialOrd for TakingType {
 }
 
 impl MoveProp {
-	fn walk(is_jumping: bool) -> Self {
-		Self::Regular {
+	pub fn walk(is_jumping: bool) -> Self {
+		Self::Regular(RegularMoveProp {
 			taking_type: TakingType::Walk,
 			is_jumping,
-		}
+			en_passant_trail: false,
+		})
 	}
 
-	fn take(is_jumping: bool) -> Self {
-		Self::Regular {
+	pub fn take(is_jumping: bool) -> Self {
+		Self::Regular(RegularMoveProp {
 			taking_type: TakingType::Take {
 				can_en_passant: false,
 			},
 			is_jumping,
-		}
+			en_passant_trail: false,
+		})
 	}
 
-	fn en_passant(is_jumping: bool) -> Self {
-		Self::Regular {
+	pub fn en_passant(is_jumping: bool) -> Self {
+		Self::Regular(RegularMoveProp {
 			taking_type: TakingType::Take {
 				can_en_passant: true,
 			},
 			is_jumping,
-		}
+			en_passant_trail: false,
+		})
 	}
 
-	fn take_and_walk(is_jumping: bool) -> Vec<Self> {
+	pub fn walk_en_passant_trail(is_jumping: bool) -> Self {
+		Self::Regular(RegularMoveProp {
+			taking_type: TakingType::Walk,
+			is_jumping,
+			en_passant_trail: true,
+		})
+	}
+
+	pub fn take_and_walk(is_jumping: bool) -> Vec<Self> {
 		vec![Self::take(is_jumping), Self::walk(is_jumping)]
 	}
 }
@@ -160,13 +199,21 @@ fn get_move_properties_unordered(piece: Piece, mov: Move, rules: &RuleSet) -> Ve
 		PieceKind::Pawn => {
 			if delta.y.signum() != forward && !rules.has(Rule::BackwardsPawns) {
 				return Vec::new();
-			} else if delta.x == 0 {
-				if delta.y.abs() == 1 || (!piece.has_moved && delta.y.abs() == 2) {
-					return vec![MoveProp::walk(false)];
+			}
+			let mut vec = Vec::new();
+			if rules.has(Rule::PawnForwardRookTake) && delta.x == 0 {
+				vec.push(MoveProp::take(false));
+			}
+			if delta.x == 0 {
+				if delta.y.abs() == 1 {
+					vec.push(MoveProp::walk(false));
+				} else if !piece.has_moved && delta.y.abs() == 2 {
+					vec.push(MoveProp::walk_en_passant_trail(false));
 				}
 			} else if delta.x.abs() == 1 && delta.y.abs() == 1 {
-				return vec![MoveProp::en_passant(false)];
+				vec.push(MoveProp::en_passant(false));
 			}
+			return vec;
 		}
 		PieceKind::Knight => {
 			if rules.has(Rule::TeleportingKnight) {
@@ -220,14 +267,4 @@ fn is_usual_rook_move(delta: Vector2i) -> bool {
 
 fn is_usual_bishop_move(delta: Vector2i) -> bool {
 	delta.x.abs() == delta.y.abs()
-}
-
-/// # Invariants
-///
-/// All pawn double moves are straight.
-pub fn is_pawn_double_move(piece: Piece, delta: Vector2i, rules: &RuleSet) -> bool {
-	piece.kind == PieceKind::Pawn
-		&& (rules.has(Rule::BackwardsPawns) || delta.y.signum() == forward(piece.color))
-		&& delta.x == 0
-		&& delta.y.abs() == 2
 }

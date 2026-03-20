@@ -2,6 +2,11 @@
 //! but they might still check legality, simply because that sequence
 //! of moves happens to be legal.
 
+use crate::logic::{
+	MoveProp,
+	mov::{RegularMoveProp, TakingType},
+};
+
 use super::prelude::*;
 
 #[test]
@@ -363,4 +368,60 @@ fn reroll_nothing_rule_failsafe() {
 		gamestate.rules.vec,
 		vec![TwoMoreRules, JumpingRooks, KingQueenSwapValue, Nothing],
 	);
+}
+
+#[test]
+fn move_prop_priority() {
+	let mut move_props = [
+		MoveProp::walk(true),
+		MoveProp::walk(false),
+		MoveProp::walk_en_passant_trail(false),
+		MoveProp::walk_en_passant_trail(true),
+		MoveProp::take(false),
+		MoveProp::take(true),
+		MoveProp::Castle,
+		MoveProp::en_passant(true),
+		MoveProp::en_passant(false),
+		MoveProp::Regular(RegularMoveProp {
+			taking_type: TakingType::Take {
+				can_en_passant: true,
+			},
+			is_jumping: false,
+			en_passant_trail: true,
+		}),
+		MoveProp::Regular(RegularMoveProp {
+			taking_type: TakingType::Take {
+				can_en_passant: false,
+			},
+			is_jumping: true,
+			en_passant_trail: true,
+		}),
+	];
+	let expected = [
+		MoveProp::Castle,
+		MoveProp::en_passant(true),
+		MoveProp::en_passant(false),
+		MoveProp::Regular(RegularMoveProp {
+			taking_type: TakingType::Take {
+				can_en_passant: true,
+			},
+			is_jumping: false,
+			en_passant_trail: true,
+		}),
+		MoveProp::take(true),
+		MoveProp::Regular(RegularMoveProp {
+			taking_type: TakingType::Take {
+				can_en_passant: false,
+			},
+			is_jumping: true,
+			en_passant_trail: true,
+		}),
+		MoveProp::take(false),
+		MoveProp::walk(true),
+		MoveProp::walk_en_passant_trail(true),
+		MoveProp::walk(false),
+		MoveProp::walk_en_passant_trail(false),
+	];
+	move_props.sort();
+	assert_eq!(move_props, expected);
 }

@@ -4,7 +4,7 @@ mod types;
 mod valid;
 
 pub use legal::{MateState, calculate_mate_state, is_in_check, was_illegal};
-pub use possible::{MoveProp, TakingType};
+pub use possible::{MoveProp, RegularMoveProp, TakingType};
 pub use types::Move;
 #[allow(unused)]
 pub use valid::{MoveInfo, try_valid_move};

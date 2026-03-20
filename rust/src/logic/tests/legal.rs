@@ -162,4 +162,14 @@ fn minmax_cant_do_losing_moves() {
 }
 
 // TODO test that when rerolling into a stalemate,
-// it will try exactly twice to reroll that rule again
+// it will try exactly twice to reroll that rule again.
+// UPDATE Turns out this is actually not (realistically) possible.
+// If you do not consider this special case during legality checks
+// (or only until a specific depth), then these legality checks will sometimes
+// give incorrect results. If you do consider this special case, then this
+// can lead to a stackoverflow if you have a max_reroll_counter of 1.
+// Alternatively, if you have the rule that, when taking something, the
+// victim gets to reroll one rule, you get a stack as deep as the chains
+// of consequetive takes go. Considering that both players could often
+// just trade a bunch of pieces with their queens (in a bunch of slightly different ways),
+// this leads to WAY too many moves to check and will almost certainly freeze the game.

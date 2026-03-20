@@ -5,7 +5,7 @@ mod pos;
 mod rule;
 mod tests;
 
-use self::mov::TakingType;
+use self::mov::{RegularMoveProp, TakingType};
 pub use self::{
 	board::Board,
 	mov::{MateState, Move, MoveProp},
@@ -56,6 +56,17 @@ impl PlayerColor {
 		match self {
 			Self::White => Self::Black,
 			Self::Black => Self::White,
+		}
+	}
+
+	/// The trivial conversion from a [`PlayerColor`] to a [`PieceColor`].
+	/// When using this function, do not make the assumption that these 2 types
+	/// have a 1:1 correspondance to each other.
+	/// If you want to make that assumption, use [`PieceColor::into_player_color`] instead.
+	pub fn into_piece_color(self) -> PieceColor {
+		match self {
+			Self::White => PieceColor::White,
+			Self::Black => PieceColor::Black,
 		}
 	}
 }
@@ -242,7 +253,7 @@ pub fn try_move(
 	gamestate.actions.remove(0);
 	if gamestate.rules.has(Rule::PawnWalkExtraMove)
 		&& info.from_piece.kind == PieceKind::Pawn
-		&& let MoveProp::Regular { taking_type, .. } = info.prop
+		&& let MoveProp::Regular(RegularMoveProp { taking_type, .. }) = info.prop
 		&& let TakingType::Walk = taking_type
 		&& added_on_turn_start
 	{
@@ -422,13 +433,18 @@ fn get_new_turn_actions(
 	turn_counter: usize,
 	max_reroll_counter: usize,
 ) -> Vec<Action> {
-	let mut actions = vec![Action::new(
+	let move_action = Action::new(
 		current_turn,
 		ActionKind::Move {
 			added_on_turn_start: true,
 			// optional: false,
 		},
-	)];
+	);
+	let mut actions = vec![move_action.clone()];
+
+	if rules.has(Rule::DoubleMoves) {
+		actions.push(move_action);
+	}
 
 	if rules.count() != 0 {
 		let wrapped_turn_counter = turn_counter % (2 * max_reroll_counter);

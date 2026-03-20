@@ -1,7 +1,7 @@
-[gd_scene load_steps=2 format=3 uid="uid://bh68invhbl2xl"]
+[gd_scene format=3 uid="uid://bh68invhbl2xl"]
 
 [ext_resource type="PackedScene" uid="uid://c4ka65sxv13pw" path="res://scenes/in_game.tscn" id="1_j5px3"]
 
-[node name="Root" type="Root"]
+[node name="Root" type="Root" unique_id=530128100]
 
-[node name="InGame" parent="." instance=ExtResource("1_j5px3")]
+[node name="InGame" parent="." unique_id=1633255215 instance=ExtResource("1_j5px3")]

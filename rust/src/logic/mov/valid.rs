@@ -1,6 +1,6 @@
 use super::{
 	forward,
-	possible::{self, MoveProp, TakingType},
+	possible::{self, MoveProp, RegularMoveProp, TakingType},
 };
 use crate::{
 	all_pairs,
@@ -38,12 +38,19 @@ pub fn try_valid_move(
 		return None;
 	}
 
-	let from_piece = board.pieces.get(mov.from)?.piece();
+	let mut from_piece = board.pieces.get(mov.from)?.piece();
 
 	if this_player != from_piece.color.into_player_color() {
 		return None;
 	}
 
+	if rules.has(Rule::CopyMovesFromBehind)
+		&& let Some(behind_pos) = mov.from.add([0, -forward(this_player.into_piece_color())])
+		&& let Some(behind_inst) = board.pieces.get(behind_pos)
+	{
+		// from_piece is only used to determine the possible moves
+		from_piece = behind_inst.piece();
+	}
 	let props = possible::get_move_properties(from_piece, mov, rules);
 	// when props is empty, this move is not possible.
 	// the code below must return None when props is empty.
@@ -55,10 +62,7 @@ pub fn try_valid_move(
 	for prop in props {
 		let x = match prop {
 			MoveProp::Castle => try_valid_castle_move(Borrowed(&board), mov, rules),
-			MoveProp::Regular {
-				taking_type,
-				is_jumping,
-			} => try_valid_regular_move(Borrowed(&board), mov, taking_type, is_jumping, rules),
+			MoveProp::Regular(reg) => try_valid_regular_move(Borrowed(&board), mov, reg, rules),
 		};
 		// found a valid move -> use that one and finish this action
 		if x.is_some() {
@@ -75,8 +79,7 @@ pub fn try_valid_move(
 pub fn try_valid_regular_move(
 	board: Cow<Board>,
 	mov: Move,
-	taking_type: TakingType,
-	is_jumping: bool,
+	reg: RegularMoveProp,
 	rules: &RuleSet,
 ) -> Option<(WinState, Board, MoveInfo)> {
 	let from_inst = board.pieces.get(mov.from).unwrap();
@@ -101,7 +104,7 @@ pub fn try_valid_regular_move(
 		return None;
 	}
 
-	if !is_jumping && is_move_between_blocked(&board, mov, from_piece, rules) {
+	if !reg.is_jumping && is_move_between_blocked(&board, mov, from_piece, rules) {
 		return None;
 	}
 
@@ -157,7 +160,7 @@ pub fn try_valid_regular_move(
 	let mut is_valid_take = false;
 	let mut mutable_board;
 
-	match taking_type {
+	match reg.taking_type {
 		TakingType::Take { can_en_passant: _ } => {
 			// you need to make sure that the immediate take works,
 			// but linked takes will be checked inside the loop for those kills
@@ -179,7 +182,7 @@ pub fn try_valid_regular_move(
 				mutable_board = board.into_owned();
 				do_swap_relocation(&mut mutable_board, mov, rules);
 				if mutable_board.pieces.by_id(from_id).is_some() {
-					link_regular_move(&mut mutable_board, mov, from_piece, from_id, rules);
+					link_regular_move(&mut mutable_board, mov, from_id, reg, rules);
 				}
 			} else {
 				if let Some(to_piece) = board.pieces.get(mov.to) {
@@ -198,7 +201,26 @@ pub fn try_valid_regular_move(
 				// FIXME the kill_piece function may have replaced this with a
 				// different piece. in that case, this should do nothing.
 				// it currently just does the same relocation.
-				maybe_relocate_and_link_regular_move(&mut mutable_board, mov, rules);
+				maybe_relocate_and_link_regular_move(&mut mutable_board, mov, reg, rules);
+			}
+
+			if rules.has(Rule::SelfExplodingTakes) {
+				for pos in mov.to.adjacent8() {
+					if let Some(piece) = mutable_board.pieces.get(pos) {
+						if piece.piece().color != from_piece.color {
+							continue;
+						}
+						// this intentionally does not check is_piece_takable
+						if let Some((new_board, new_win_state)) =
+							kill_piece(Borrowed(&mutable_board), from_id, piece.id(), rules)
+						{
+							mutable_board = new_board;
+							win_state = win_state.or(new_win_state);
+							// killing here does not set is_valid_take. Otherwise you could do a
+							// pawn take to nothing, if you are next to one of your own pieces.
+						}
+					}
+				}
 			}
 		}
 		TakingType::Walk => {
@@ -206,7 +228,7 @@ pub fn try_valid_regular_move(
 				return None;
 			}
 			mutable_board = board.into_owned();
-			maybe_relocate_and_link_regular_move(&mut mutable_board, mov, rules);
+			maybe_relocate_and_link_regular_move(&mut mutable_board, mov, reg, rules);
 		}
 	}
 	let mut board = mutable_board;
@@ -220,7 +242,7 @@ pub fn try_valid_regular_move(
 	// Still, these linked kills should happen, because you typically think
 	// about a move as doing all of these things at the same time.
 
-	if let TakingType::Take { can_en_passant } = taking_type {
+	if let TakingType::Take { can_en_passant } = reg.taking_type {
 		for link in board.get_active_links_at(mov.to).collect::<Vec<_>>() {
 			if link.is_en_passant && !can_en_passant {
 				continue;
@@ -271,17 +293,14 @@ pub fn try_valid_regular_move(
 		);
 	}
 
-	if matches!(taking_type, TakingType::Take { .. }) && !is_valid_take {
+	if matches!(reg.taking_type, TakingType::Take { .. }) && !is_valid_take {
 		// despite this being a take, no piece was killed, so the take is not valid
 		// (with certain rules, you might not have to kill anything for is_valid_take to be set to true)
 		return None;
 	}
 
 	let info = MoveInfo {
-		prop: MoveProp::Regular {
-			taking_type,
-			is_jumping,
-		},
+		prop: MoveProp::Regular(reg),
 		from_piece,
 		from_id,
 	};
@@ -313,7 +332,12 @@ pub fn try_valid_castle_move(
 
 	if rook_from_pos != rook_to_pos {
 		let rook_mov = Move::new(rook_from_pos, rook_to_pos);
-		let (w, b, _) = try_valid_regular_move(board, rook_mov, TakingType::Walk, true, rules)?;
+		let reg = RegularMoveProp {
+			taking_type: TakingType::Walk,
+			is_jumping: true,
+			en_passant_trail: false,
+		};
+		let (w, b, _) = try_valid_regular_move(board, rook_mov, reg, rules)?;
 		board = Owned(b);
 		win_state = win_state.or(w);
 	}
@@ -332,7 +356,12 @@ pub fn try_valid_castle_move(
 	}
 
 	// move the king
-	let (w, b, mut i) = try_valid_regular_move(board, mov, TakingType::Walk, true, rules)?;
+	let reg = RegularMoveProp {
+		taking_type: TakingType::Walk,
+		is_jumping: true,
+		en_passant_trail: false,
+	};
+	let (w, b, mut i) = try_valid_regular_move(board, mov, reg, rules)?;
 	let mut board = b;
 	win_state = win_state.or(w);
 	i.prop = MoveProp::Castle;
@@ -364,7 +393,12 @@ fn do_swap_relocation(board: &mut Board, mov: Move, rules: &RuleSet) {
 }
 
 // does nothing if there is no piece at `mov.from`
-fn maybe_relocate_and_link_regular_move(board: &mut Board, mov: Move, rules: &RuleSet) {
+fn maybe_relocate_and_link_regular_move(
+	board: &mut Board,
+	mov: Move,
+	reg: RegularMoveProp,
+	rules: &RuleSet,
+) {
 	let Some(mut from_inst) = board.pieces.get_mut(mov.from) else {
 		return;
 	};
@@ -379,16 +413,21 @@ fn maybe_relocate_and_link_regular_move(board: &mut Board, mov: Move, rules: &Ru
 		from_inst.piece_mut().visible ^= true;
 	}
 
-	let piece = *from_inst.piece();
 	let id = from_inst.id();
-	link_regular_move(board, mov, piece, id, rules);
+	link_regular_move(board, mov, id, reg, rules);
 }
 
 /// # Assumptions
 ///
 /// - A piece with id `id` exists, which is equal to `piece`
 /// - That piece just performed the move `mov`
-fn link_regular_move(board: &mut Board, mov: Move, piece: Piece, id: usize, rules: &RuleSet) {
+fn link_regular_move(
+	board: &mut Board,
+	mov: Move,
+	id: usize,
+	reg: RegularMoveProp,
+	rules: &RuleSet,
+) {
 	let delta = mov.delta();
 
 	if rules.has(Rule::MovingLeavesBehingLink) {
@@ -396,8 +435,7 @@ fn link_regular_move(board: &mut Board, mov: Move, piece: Piece, id: usize, rule
 	}
 
 	// place en passant link on pawn double move or straights if the rule is enabled
-	if (possible::is_pawn_double_move(piece, delta, rules)
-		|| rules.has(Rule::EnPassantableStraights))
+	if (reg.en_passant_trail || rules.has(Rule::EnPassantableStraights))
 		&& let Some(dir) = super::get_straight_dir(delta)
 	{
 		let mut pos = mov.from;

@@ -87,7 +87,7 @@ to the precise definitions of the terminology.
 - [ ] nobody can do takes
 - [x] no piece can move less than 3 manhattan distance
 - [ ] piece moves have to move a prime king distance
-- [ ] each piece has the moves of the piece directly behind it instead of it's own
+- [x] each piece has the moves of the piece directly behind it instead of its own
       (not considering this rule)(if it is nothing then they have their own)
 - [ ] every piece makes an en-passant square on their move start that can be taken by any take
 - [ ] knights can also move exactly 3 in a cardinal direction
@@ -129,13 +129,19 @@ to the precise definitions of the terminology.
 - [ ] when taking with a move N manhatten distance long,
       destroy all pieces less than N manhatten distance away from the start of the move
 - [ ] when taking with a queen, destroy itself and all adjacent (8) pieces with lower value
-- [ ] pawns can *take* forward like a rook
-- [ ] taking a piece, kills all adjacent pieces of the attackers color
+- [x] pawns can *take* forward like a rook
+- [x] taking a piece, kills all adjacent (8) pieces of the attackers color
 - [ ] activate king of the hill, once all kings (of that color) are at rank 1
+- [ ] all pieces move like the last piece that was moved (or like they normally do)
+- [ ] knights can move to any space that a normal knight can reach in 2 moves,
+      where the first move must be to an empty space
+      (this will override other changes to knight's possible moves)
 
 <!-- not clear how to implement these rules -->
 - [ ] if you can take a piece, you have to
 - [ ] all moves that deliver check are illegal, except if it's a mate
+- [ ] if you took on your last move and a valid take exists, you have to take
+- [ ] if your opponent took on their last move and a valid take exists, you have to take
 
 
 

@@ -60,9 +60,29 @@ struct InGame {
 impl IControl for InGame {
 	fn ready(&mut self) {
 		let enabled_rules = RuleSet::DEFAULT_CURRENT_ENABLED;
-		let seed = rand::rng().next_u64();
-		let rng = ChaCha12Rng::seed_from_u64(seed);
-		self.gamestate = GameState::new_standard(5, 3, enabled_rules, rng);
+		let mut seed;
+		let mut failsafe = 0;
+		loop {
+			seed = rand::rng().next_u64();
+			let rng = ChaCha12Rng::seed_from_u64(seed);
+			self.gamestate = GameState::new_standard(5, 3, enabled_rules, rng);
+
+			// guarantees that the start of the game is not mate
+			if self.gamestate.calculate_actionable_mate_state() == logic::MateState::None {
+				break;
+			}
+
+			// if you have a specific set of rules enabled, it might be that all
+			// possible rule sets end up being mate, so hitting this failsafe
+			// is reasonably possible
+			failsafe += 1;
+			if failsafe > 32 {
+				// this is only a warning because the game can handle this case properly,
+				// it just sucks gameplay-wise to start in a mate.
+				godot_warn!("couldn't find a set of rules that doesn't start in a mate");
+				break;
+			}
+		}
 
 		let mut bind = self.visual_board.bind_mut();
 		bind.set_gamestate(self.gamestate.clone());
