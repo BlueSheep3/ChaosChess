@@ -124,6 +124,12 @@ fn action_sequence(
 						if *should_succeed {
 							panic!("expected {check:?} to succeed, but it failed at check {i}");
 						}
+						assert_eq!(
+							*response,
+							ActionResponse::SameTurn,
+							"when you say an action will fail, you should specify that it responds with\n\
+							SameTurn, as the failed action will not advance to the next turn (at check {i})"
+						);
 						continue;
 					}
 				}

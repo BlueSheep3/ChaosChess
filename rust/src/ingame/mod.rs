@@ -158,7 +158,7 @@ impl InGame {
 			None => {
 				self.visual_board.bind_mut().redraw();
 
-				godot_print!("A({player}, Mov(\"{mov}\"), New, false),");
+				godot_print!("A({player}, Mov(\"{mov}\"), Same, false),");
 			}
 		}
 	}
@@ -189,7 +189,7 @@ impl InGame {
 
 			None => {
 				let rule = logic::peek_next_rule(&self.gamestate);
-				godot_print!("A({player}, Reroll({index}, {rule:?}), New, false),");
+				godot_print!("A({player}, Reroll({index}, {rule:?}), Same, false),");
 			}
 		}
 	}
@@ -210,7 +210,7 @@ impl InGame {
 			}
 
 			None => {
-				godot_print!("A({player}, Promote({choice:?}), New, false),");
+				godot_print!("A({player}, Promote({choice:?}), Same, false),");
 			}
 		}
 	}

@@ -1,4 +1,4 @@
-use super::{PlayerColor, Rule, rule::RuleSet};
+use super::{PlayerColor, Pos, Rule, mov::get_rank, rule::RuleSet};
 use godot::prelude::GodotConvert;
 
 #[derive(Debug, Clone, Copy)]
@@ -54,9 +54,8 @@ impl Piece {
 		}
 	}
 
-	pub fn get_value(mut self, rules: &RuleSet) -> PieceValue {
+	pub fn get_value(mut self, pos: Pos, rules: &RuleSet) -> PieceValue {
 		use PieceKind as K;
-		use PieceValue as V;
 
 		if rules.has(Rule::KingQueenSwapValue) {
 			match self.kind {
@@ -66,14 +65,12 @@ impl Piece {
 			}
 		}
 
-		match self.kind {
-			K::Pawn => V(1),
-			K::Knight => V(3),
-			K::Bishop => V(3),
-			K::Rook => V(5),
-			K::Queen => V(9),
-			K::King => V::INFINITY,
+		if rules.has(Rule::PawnRankValueMoves) && self.kind == K::Pawn {
+			// rank is 0 indexed, but the rule is based on 1 indexed rank
+			return PieceValue(get_rank(pos.y(), self.color) + 1);
 		}
+
+		self.kind.get_usual_value()
 	}
 
 	pub const fn to_fen_char(self) -> char {
@@ -109,6 +106,29 @@ impl Piece {
 }
 
 impl PieceKind {
+	pub const fn get_usual_value(self) -> PieceValue {
+		use PieceValue as V;
+		match self {
+			Self::Pawn => V(1),
+			Self::Knight => V(3),
+			Self::Bishop => V(3),
+			Self::Rook => V(5),
+			Self::Queen => V(9),
+			Self::King => V::INFINITY,
+		}
+	}
+
+	pub const fn all() -> [Self; 6] {
+		[
+			Self::Pawn,
+			Self::Knight,
+			Self::Bishop,
+			Self::Rook,
+			Self::Queen,
+			Self::King,
+		]
+	}
+
 	pub const fn to_uppercase_fen_char(self) -> char {
 		match self {
 			Self::Pawn => 'P',

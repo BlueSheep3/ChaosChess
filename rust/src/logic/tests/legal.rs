@@ -60,7 +60,7 @@ fn checkmate_due_to_forced_promotion() {
 			M(MateState::None),
 			A(W, Mov("a7a8"), Same, true), // move pawn to promotion rank
 			// you cannot promote to queen because the rook would still be able to take
-			A(W, Promote(Queen), New, false),
+			A(W, Promote(Queen), Same, false),
 			// promoting to rook will block the attack due to NoTakeSameValue
 			A(W, Promote(Rook), New, true),
 		]),
@@ -84,7 +84,7 @@ fn no_check_due_to_reroll() {
 			C(false),
 			A(W, Mov("h2h4"), Same, true), // idle move
 			// rerolling a different rule is illegal
-			A(W, ForceRule(0, BishopOneCardinal), New, false),
+			A(W, ForceRule(0, BishopOneCardinal), Same, false),
 			A(W, ForceRule(1, BishopOneCardinal), New, true),
 		]),
 	);

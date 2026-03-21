@@ -326,7 +326,7 @@ rules! {
 	];
 	[
 		28, OnlyMoveFromKingRectangle, "Enclosed Kingdom",
-		"If there are at least 2 kings, you can only move pieces from inside a rectangle formed by any 2 kings.", "",
+		"If there are at least 2 pieces with infinite value, you can only move pieces from inside a rectangle formed by any 2 pieces with infinite value.", "",
 	];
 	[
 		29, OnlyMoveToPieceRectangle, "Gathering Groups",
@@ -347,5 +347,9 @@ rules! {
 	[
 		33, CopyMovesFromBehind, "Copycat",
 		"Each piece has the moves of the piece directly behind it instead of its own. (or its regular moves)", "",
+	];
+	[
+		34, PawnRankValueMoves, "Valuable Pawns",
+		"The value of each pawn is equal to its rank and they get the moves of all piece kinds with the same value.", "",
 	];
 }

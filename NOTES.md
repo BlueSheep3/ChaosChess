@@ -107,7 +107,7 @@ to the precise definitions of the terminology.
 - [ ] if a piece can not attack anything after a move, that piece can move again
       (exact details need to be worked out, due to move repitition and stalemates)
 - [x] when moving a piece, it's visibility toggles
-- [ ] pawn value is equal to its rank and pawns also get the moves of pieces with that value
+- [x] pawn value is equal to its rank and pawns also get the moves of pieces with that value
 - [x] takes are mirrored along ranks
 - [x] takes are mirrored along files
 - [x] increase rule count by 2 while this rule is active

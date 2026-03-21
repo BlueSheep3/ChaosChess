@@ -38,20 +38,12 @@ pub fn try_valid_move(
 		return None;
 	}
 
-	let mut from_piece = board.pieces.get(mov.from)?.piece();
-
+	let from_piece = board.pieces.get(mov.from)?.piece();
 	if this_player != from_piece.color.into_player_color() {
 		return None;
 	}
 
-	if rules.has(Rule::CopyMovesFromBehind)
-		&& let Some(behind_pos) = mov.from.add([0, -forward(this_player.into_piece_color())])
-		&& let Some(behind_inst) = board.pieces.get(behind_pos)
-	{
-		// from_piece is only used to determine the possible moves
-		from_piece = behind_inst.piece();
-	}
-	let props = possible::get_move_properties(from_piece, mov, rules);
+	let props = possible::get_move_properties_with_exceptions(&board, mov, this_player, rules);
 	// when props is empty, this move is not possible.
 	// the code below must return None when props is empty.
 
@@ -122,7 +114,7 @@ pub fn try_valid_regular_move(
 		let positions = board
 			.pieces
 			.unordered_inst_iter()
-			.filter(|p| p.piece().kind == PieceKind::King)
+			.filter(|p| p.piece().get_value(p.pos(), rules) == PieceValue::INFINITY)
 			.map(|p| p.pos())
 			.collect::<Vec<_>>();
 
@@ -165,7 +157,7 @@ pub fn try_valid_regular_move(
 			// you need to make sure that the immediate take works,
 			// but linked takes will be checked inside the loop for those kills
 			if let Some(p) = board.pieces.get(mov.to)
-				&& !is_piece_takable(from_piece, p.piece(), rules)
+				&& !is_piece_takable(from_piece, mov.from, p, rules)
 			{
 				return None;
 			}
@@ -252,9 +244,15 @@ pub fn try_valid_regular_move(
 			// to the kill_piece calls. The piece might have dissapeared during that time
 			// as well though, which would stop all future en passant attempts, which i
 			// think is a weirder and more common side effect, which this avoids.
-			if let Some((new_board, new_win_state)) =
-				try_linked_kill(Borrowed(&board), from_piece, from_id, link.id, rules)
-			{
+			// Also note that mov.from is being used, despite the piece having already moved.
+			if let Some((new_board, new_win_state)) = try_linked_kill(
+				Borrowed(&board),
+				from_piece,
+				from_id,
+				mov.from,
+				link.id,
+				rules,
+			) {
 				board = new_board;
 				win_state = win_state.or(new_win_state);
 				is_valid_take = true;
@@ -271,6 +269,7 @@ pub fn try_valid_regular_move(
 							Borrowed(&board),
 							from_piece,
 							from_id,
+							mov.from,
 							target.id(),
 							rules,
 						) {
@@ -449,16 +448,19 @@ fn link_regular_move(
 	}
 }
 
+// Note that there are basically no guarantees that any of the attacker information has
+// in relation to the board state. For example the attacker might not even exist anymore.
 fn try_linked_kill(
 	board: Cow<Board>,
 	attacker: Piece,
 	attacker_id: usize,
+	attacker_pos: Pos,
 	target_id: usize,
 	rules: &RuleSet,
 ) -> Option<(Board, WinState)> {
-	let target_piece = board.pieces.by_id(target_id)?;
+	let target = board.pieces.by_id(target_id)?;
 
-	if !is_piece_takable(attacker, target_piece.piece(), rules) {
+	if !is_piece_takable(attacker, attacker_pos, target, rules) {
 		return None;
 	}
 
@@ -469,10 +471,16 @@ fn try_linked_kill(
 	}
 }
 
-fn is_piece_takable(attacker: Piece, victim: Piece, rules: &RuleSet) -> bool {
-	(attacker.color != victim.color || rules.has(Rule::TakingOwnPieces))
+fn is_piece_takable(
+	attacker: Piece,
+	attacker_pos: Pos,
+	victim: PieceInst,
+	rules: &RuleSet,
+) -> bool {
+	(attacker.color != victim.piece().color || rules.has(Rule::TakingOwnPieces))
 		&& (!rules.has(Rule::NoTakeSameValue)
-			|| attacker.get_value(rules) != victim.get_value(rules))
+			|| attacker.get_value(attacker_pos, rules)
+				!= victim.piece().get_value(victim.pos(), rules))
 }
 
 /// # Assumptions
@@ -504,15 +512,18 @@ fn kill_piece(
 	let mut attacker_should_die = false;
 	if let Some(attacker) = board.pieces.by_id(attacker_id) {
 		let [a, v] = [attacker.piece(), victim.piece()];
-		if rules.has(Rule::LethalTakeHigherValue) && a.get_value(rules) < v.get_value(rules) {
+		let [ap, vp] = [attacker.pos(), victim.pos()];
+		if rules.has(Rule::LethalTakeHigherValue) && a.get_value(ap, rules) < v.get_value(vp, rules)
+		{
 			attacker_should_die = true;
 		}
-		if rules.has(Rule::LethalTakeLowerValue) && a.get_value(rules) > v.get_value(rules) {
+		if rules.has(Rule::LethalTakeLowerValue) && a.get_value(ap, rules) > v.get_value(vp, rules)
+		{
 			attacker_should_die = true;
 		}
 	}
 
-	let has_taken_king = victim.piece().get_value(rules) == PieceValue::INFINITY;
+	let has_taken_king = victim.piece().get_value(victim.pos(), rules) == PieceValue::INFINITY;
 	let mut win_state = match (has_taken_king, victim.piece().color) {
 		(false, _) => WinState::new(false, false),
 		(true, PieceColor::White) => WinState::new(true, false),

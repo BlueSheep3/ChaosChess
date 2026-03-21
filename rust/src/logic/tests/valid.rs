@@ -51,8 +51,8 @@ fn basic_pawn_moves() {
 			A(B, Mov("c7c5"), New, true),
 			A(W, Mov("d4c5"), New, true),
 			A(B, Mov("b8c6"), New, true),
-			A(W, Mov("c5c6"), New, false),
-			A(W, Mov("c5b6"), New, false),
+			A(W, Mov("c5c6"), Same, false),
+			A(W, Mov("c5b6"), Same, false),
 		]),
 	);
 }
@@ -88,7 +88,7 @@ fn immortal_en_passant() {
 	action_sequence(
 		("8/8/8/2p5/8/1P6/8/8", 4, 0, 1, true),
 		&[ImmortalPawns],
-		Box::new([A(W, Mov("b3b5"), New, true), A(B, Mov("c5b4"), New, false)]),
+		Box::new([A(W, Mov("b3b5"), New, true), A(B, Mov("c5b4"), Same, false)]),
 	);
 }
 
@@ -204,7 +204,7 @@ fn cant_swap_take_if_same_value() {
 		("8/8/8/4!b3/8/3N4/8/8", 5, 0, 0xffff, true),
 		&[TakingSwaps, NoTakeSameValue],
 		Box::new([
-			A(W, Mov("d3e5"), New, false), // knight cannot swap, because they have the same value
+			A(W, Mov("d3e5"), Same, false), // knight cannot swap, because they have the same value
 		]),
 	);
 }
@@ -231,7 +231,7 @@ fn intimidated_castle() {
 		("p7/8/8/8/4P3/8/PPPP1PPP/R3K3", 5, 0, 0x840, true),
 		&[NoMoveWithPieceInFront],
 		Box::new([
-			A(W, Mov("e1c1"), New, false), // pawn is in front of rook, which would castle with king
+			A(W, Mov("e1c1"), Same, false), // pawn is in front of rook, which would castle with king
 			A(W, Mov("a2a3"), New, true),
 			A(B, Mov("a8a7"), New, true),
 			A(W, Mov("e1c1"), New, true), // now that the a2 pawn is gone, you can castle
@@ -341,8 +341,8 @@ fn pawns_cannot_take_empty_during_swap_rule() {
 		("8/8/8/8/8/8/P7/8", 5, 0, 1 << 14, false),
 		&[TakingSwaps],
 		Box::new([
-			A(W, Mov("a2b3"), New, false), // pawn cannot take, because nothing is there
-			A(W, Mov("a2a3"), New, true),  // pawn can still move normally though
+			A(W, Mov("a2b3"), Same, false), // pawn cannot take, because nothing is there
+			A(W, Mov("a2a3"), New, true),   // pawn can still move normally though
 		]),
 	);
 }
@@ -424,4 +424,33 @@ fn move_prop_priority() {
 	];
 	move_props.sort();
 	assert_eq!(move_props, expected);
+}
+
+#[test]
+fn rank_pawn_equal_value() {
+	action_sequence(
+		("8/3p4/4!N3/!p4n!Pr/p!P6/1P6/8/8", 9, 0, 0x7bfbdbfff, false),
+		&[PawnRankValueMoves, NoTakeSameValue, MovingLeavesBehingLink],
+		Box::new([
+			A(W, Mov("b4a5"), Same, false), // both pawns are on rank 4
+			A(W, Mov("b3a4"), New, true),   // white pawn rank 3, black pawn rank 5
+			A(B, Mov("h5h8"), New, true),   // black moves rook, leaving behind link
+			A(W, Mov("g5h5"), New, true),   // tries to take rook using rook move
+			A(B, Mov("h8a8"), New, true),   // rook still exists, because they were same value
+			A(W, Mov("e6f8"), New, true),   // leaves behind link
+			A(B, Mov("d7e6"), New, true),   // starting rank is important not end rank
+		]),
+	);
+}
+
+#[test]
+fn knight_taking_like_a_bishop() {
+	action_sequence(
+		("1p6/8/8/8/8/8/7N/7P", 5, 0, 0x7bfbdbfff, false),
+		&[CopyMovesFromBehind, PawnForwardRookTake, SwapRBMoves],
+		Box::new([
+			// knight copies pawn, which can take like rook, which moves like bishop
+			A(W, Mov("h2b8"), New, true),
+		]),
+	);
 }

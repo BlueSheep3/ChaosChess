@@ -1,6 +1,6 @@
 use super::forward;
 use crate::logic::{
-	Rule,
+	Board, PlayerColor, Rule,
 	mov::Move,
 	piece::{Piece, PieceKind},
 	rule::RuleSet,
@@ -165,14 +165,43 @@ impl MoveProp {
 ///
 /// # Assumptions
 ///
-/// - `piece` is at `mov.from`
-/// - `mov.from != mov.to`
+/// - the space at `mov.from` is not empty.
 ///
 /// # Invariants
 ///
 /// - the returned [`Vec`] is sorted by the priority of the [`MoveProp`]s.
-pub fn get_move_properties(piece: Piece, mov: Move, rules: &RuleSet) -> Vec<MoveProp> {
-	let mut vec = get_move_properties_unordered(piece, mov, rules);
+pub fn get_move_properties_with_exceptions(
+	board: &Board,
+	mov: Move,
+	this_player: PlayerColor,
+	rules: &RuleSet,
+) -> Vec<MoveProp> {
+	let mut inst = board.pieces.get(mov.from).unwrap();
+
+	if rules.has(Rule::CopyMovesFromBehind)
+		&& let Some(behind_pos) = mov.from.add([0, -forward(this_player.into_piece_color())])
+		&& let Some(behind_inst) = board.pieces.get(behind_pos)
+	{
+		inst = behind_inst;
+	}
+
+	if rules.has(Rule::PawnRankValueMoves) && inst.piece().kind == PieceKind::Pawn {
+		let value = inst.piece().get_value(inst.pos(), rules);
+		let mut vec = Vec::new();
+		for kind in PieceKind::all() {
+			// pretend that this pawn promotes to `kind` and see what value and moves it has.
+			// this also gives the pawn its standard pawn moves, since its value is equal to itself.
+			let mut simulated_piece = inst.piece();
+			simulated_piece.kind = kind;
+			if value == simulated_piece.get_value(inst.pos(), rules) {
+				vec.extend(get_move_properties_unordered(simulated_piece, mov, rules));
+			}
+		}
+		vec.sort();
+		return vec;
+	}
+
+	let mut vec = get_move_properties_unordered(inst.piece(), mov, rules);
 	vec.sort();
 	vec
 }
@@ -201,7 +230,7 @@ fn get_move_properties_unordered(piece: Piece, mov: Move, rules: &RuleSet) -> Ve
 				return Vec::new();
 			}
 			let mut vec = Vec::new();
-			if rules.has(Rule::PawnForwardRookTake) && delta.x == 0 {
+			if rules.has(Rule::PawnForwardRookTake) && rook_check && delta.y != 0 {
 				vec.push(MoveProp::take(false));
 			}
 			if delta.x == 0 {
