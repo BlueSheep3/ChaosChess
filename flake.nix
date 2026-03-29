@@ -1,3 +1,6 @@
+# this file is a heavily modified version of:
+# https://woile.dev/blog/android-apps-with-slint-on-nixos.html
+#
 # FIXME This flake currently contains a bunch of system dependant stuff.
 # It is made for Linux x86_64, so everything should work on that system,
 # but this should have support for more systems in the future.
