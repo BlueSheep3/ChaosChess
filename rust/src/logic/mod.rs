@@ -405,10 +405,10 @@ impl GameState {
 			.into_iter()
 			.map(|p| {
 				Action::new(
-					p.piece().color.into_player_color(),
+					p.piece.color.into_player_color(),
 					ActionKind::Promote {
-						id_to_promote: p.id(),
-						pos_to_promote: p.pos(),
+						id_to_promote: p.id,
+						pos_to_promote: p.pos,
 						options: get_promotion_options(&self.rules),
 					},
 				)

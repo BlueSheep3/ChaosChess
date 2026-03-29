@@ -46,17 +46,17 @@ pub fn get_all_moves_from(
 	to_positions
 }
 
-pub fn find_all_promotable_pieces<'a>(board: &'a Board, rules: &RuleSet) -> Vec<PieceInst<'a>> {
+pub fn find_all_promotable_pieces<'a>(board: &'a Board, rules: &RuleSet) -> Vec<&'a PieceInst> {
 	let mut insts = board
 		.pieces
 		.unordered_inst_iter()
 		.filter(|p| {
-			let piece = p.piece();
+			let piece = p.piece;
 			if piece.kind != PieceKind::Pawn {
 				return false;
 			}
 			let min_rank = if rules.has(Rule::EarlyPromote) { 5 } else { 7 };
-			get_rank(p.pos().y(), piece.color) >= min_rank
+			get_rank(p.pos.y(), piece.color) >= min_rank
 		})
 		.collect::<Vec<_>>();
 
@@ -65,7 +65,7 @@ pub fn find_all_promotable_pieces<'a>(board: &'a Board, rules: &RuleSet) -> Vec<
 	// but i feel like this order should typically be predictable by a human.
 	// I don't think the id is ever relevant here, but this is just to be
 	// sure that this is deterministic.
-	insts.sort_by_key(|p| (p.pos().y(), p.pos().x(), p.id()));
+	insts.sort_by_key(|p| (p.pos.y(), p.pos.x(), p.id));
 
 	insts
 }

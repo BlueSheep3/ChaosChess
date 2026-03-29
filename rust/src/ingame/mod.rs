@@ -141,7 +141,7 @@ impl InGame {
 			.board()
 			.pieces
 			.get(mov.from)
-			.map(|p| p.piece().kind);
+			.map(|p| p.piece.kind);
 
 		match logic::try_move(Borrowed(&self.gamestate), mov, true) {
 			Some((gamestate, response, _)) => {

@@ -1,4 +1,4 @@
-use super::{PlayerColor, Pos, Rule, mov::get_rank, rule::RuleSet};
+use super::{PlayerColor, Rule, board::PieceInst, mov::get_rank, rule::RuleSet};
 use godot::prelude::GodotConvert;
 
 #[derive(Debug, Clone, Copy)]
@@ -35,6 +35,29 @@ impl PieceValue {
 	pub const INFINITY: Self = Self(u8::MAX);
 }
 
+impl PieceInst {
+	pub fn get_value(self, rules: &RuleSet) -> PieceValue {
+		use PieceKind as K;
+
+		let mut piece = self.piece;
+
+		if rules.has(Rule::KingQueenSwapValue) {
+			match piece.kind {
+				K::Queen => piece.kind = K::King,
+				K::King => piece.kind = K::Queen,
+				_ => (),
+			}
+		}
+
+		if rules.has(Rule::PawnRankValueMoves) && piece.kind == K::Pawn {
+			// rank is 0 indexed, but the rule is based on 1 indexed rank
+			return PieceValue(get_rank(self.pos.y(), piece.color) + 1);
+		}
+
+		piece.kind.get_usual_value()
+	}
+}
+
 impl Piece {
 	pub const fn white(kind: PieceKind) -> Self {
 		Self {
@@ -52,25 +75,6 @@ impl Piece {
 			has_moved: false,
 			visible: true,
 		}
-	}
-
-	pub fn get_value(mut self, pos: Pos, rules: &RuleSet) -> PieceValue {
-		use PieceKind as K;
-
-		if rules.has(Rule::KingQueenSwapValue) {
-			match self.kind {
-				K::Queen => self.kind = K::King,
-				K::King => self.kind = K::Queen,
-				_ => (),
-			}
-		}
-
-		if rules.has(Rule::PawnRankValueMoves) && self.kind == K::Pawn {
-			// rank is 0 indexed, but the rule is based on 1 indexed rank
-			return PieceValue(get_rank(pos.y(), self.color) + 1);
-		}
-
-		self.kind.get_usual_value()
 	}
 
 	pub const fn to_fen_char(self) -> char {

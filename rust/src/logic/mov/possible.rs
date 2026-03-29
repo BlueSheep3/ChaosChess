@@ -185,23 +185,23 @@ pub fn get_move_properties_with_exceptions(
 		inst = behind_inst;
 	}
 
-	if rules.has(Rule::PawnRankValueMoves) && inst.piece().kind == PieceKind::Pawn {
-		let value = inst.piece().get_value(inst.pos(), rules);
+	if rules.has(Rule::PawnRankValueMoves) && inst.piece.kind == PieceKind::Pawn {
+		let value = inst.get_value(rules);
 		let mut vec = Vec::new();
 		for kind in PieceKind::all() {
 			// pretend that this pawn promotes to `kind` and see what value and moves it has.
 			// this also gives the pawn its standard pawn moves, since its value is equal to itself.
-			let mut simulated_piece = inst.piece();
-			simulated_piece.kind = kind;
-			if value == simulated_piece.get_value(inst.pos(), rules) {
-				vec.extend(get_move_properties_unordered(simulated_piece, mov, rules));
+			let mut sim_inst = *inst;
+			sim_inst.piece.kind = kind;
+			if value == sim_inst.get_value(rules) {
+				vec.extend(get_move_properties_unordered(sim_inst.piece, mov, rules));
 			}
 		}
 		vec.sort();
 		return vec;
 	}
 
-	let mut vec = get_move_properties_unordered(inst.piece(), mov, rules);
+	let mut vec = get_move_properties_unordered(inst.piece, mov, rules);
 	vec.sort();
 	vec
 }

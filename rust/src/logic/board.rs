@@ -93,21 +93,21 @@ mod pieces_internals {
 		// that was previously used by another piece.
 		// For example: a link might still reference a dead piece.
 		// Also, the length of this is used to assign new ids.
-		id_lookup: Vec<Option<(Pos, Piece)>>,
+		id_lookup: Vec<Option<PieceInst>>,
 
 		pos_to_id: Box<[[Option<usize>; BOARD_LEN]; BOARD_LEN]>,
 	}
 
 	#[derive(Debug, Clone, Copy)]
-	pub struct PieceInst<'a> {
-		pos_piece: &'a (Pos, Piece),
-		id: usize,
+	pub struct PieceInst {
+		pub piece: Piece,
+		pub pos: Pos,
+		pub id: usize,
 	}
 
 	#[derive(Debug)]
 	pub struct PieceInstMut<'a> {
-		id_lookup: &'a mut Vec<Option<(Pos, Piece)>>,
-		pos_to_id: &'a mut [[Option<usize>; BOARD_LEN]; BOARD_LEN],
+		pieces: &'a mut Pieces,
 		id: usize,
 	}
 
@@ -120,41 +120,28 @@ mod pieces_internals {
 				return None;
 			}
 			let id = *id.insert(self.id_lookup.len());
-			self.id_lookup.push(Some((pos, piece)));
-			Some(PieceInstMut {
-				id_lookup: &mut self.id_lookup,
-				pos_to_id: &mut self.pos_to_id,
-				id,
-			})
+			self.id_lookup.push(Some(PieceInst::new(piece, pos, id)));
+			Some(PieceInstMut { pieces: self, id })
 		}
 
-		pub fn get(&self, pos: Pos) -> Option<PieceInst<'_>> {
+		pub fn get(&self, pos: Pos) -> Option<&PieceInst> {
 			let id = self.pos_to_id[pos.y() as usize][pos.x() as usize]?;
-			let pos_piece = self.id_lookup[id].as_ref().unwrap();
-			Some(PieceInst { pos_piece, id })
+			let inst = self.id_lookup[id].as_ref().unwrap();
+			Some(inst)
 		}
 
 		pub fn get_mut(&mut self, pos: Pos) -> Option<PieceInstMut<'_>> {
 			let id = self.pos_to_id[pos.y() as usize][pos.x() as usize]?;
-			Some(PieceInstMut {
-				id_lookup: &mut self.id_lookup,
-				pos_to_id: &mut self.pos_to_id,
-				id,
-			})
+			Some(PieceInstMut { pieces: self, id })
 		}
 
-		pub fn by_id(&self, id: usize) -> Option<PieceInst<'_>> {
-			let pos_piece = self.id_lookup.get(id)?.as_ref()?;
-			Some(PieceInst { pos_piece, id })
+		pub fn by_id(&self, id: usize) -> Option<&PieceInst> {
+			self.id_lookup.get(id)?.as_ref()
 		}
 
 		pub fn by_id_mut(&mut self, id: usize) -> Option<PieceInstMut<'_>> {
 			_ = self.id_lookup.get(id)?.as_ref()?;
-			Some(PieceInstMut {
-				id_lookup: &mut self.id_lookup,
-				pos_to_id: &mut self.pos_to_id,
-				id,
-			})
+			Some(PieceInstMut { pieces: self, id })
 		}
 
 		// will always replace to, even when there is an empty space at from
@@ -171,10 +158,10 @@ mod pieces_internals {
 			let id_a = self.pos_to_id[a.y() as usize][a.x() as usize];
 			let id_b = self.pos_to_id[b.y() as usize][b.x() as usize];
 			if let Some(id_a) = id_a {
-				self.id_lookup[id_a].as_mut().unwrap().0 = b;
+				self.id_lookup[id_a].as_mut().unwrap().pos = b;
 			}
 			if let Some(id_b) = id_b {
-				self.id_lookup[id_b].as_mut().unwrap().0 = a;
+				self.id_lookup[id_b].as_mut().unwrap().pos = a;
 			}
 			self.pos_to_id[a.y() as usize][a.x() as usize] = id_b;
 			self.pos_to_id[b.y() as usize][b.x() as usize] = id_a;
@@ -184,7 +171,7 @@ mod pieces_internals {
 			if self.get(to).is_some() {
 				return None;
 			}
-			let piece = self.by_id(id)?.piece();
+			let piece = self.by_id(id)?.piece;
 			self.add_piece(to, piece)
 		}
 
@@ -193,45 +180,25 @@ mod pieces_internals {
 		/// The order that these elements are returned in is unspecified and may not be portable
 		/// (meaning it may change across different versions).
 		/// If the order of these is in any way visible you must sort this first.
-		pub fn unordered_inst_iter(&self) -> impl Iterator<Item = PieceInst<'_>> {
-			self.id_lookup
-				.iter()
-				.enumerate()
-				.filter_map(|(id, p)| p.as_ref().map(|p| (id, p)))
-				.map(|(id, pos_piece)| PieceInst { pos_piece, id })
+		pub fn unordered_inst_iter(&self) -> impl Iterator<Item = &PieceInst> {
+			self.id_lookup.iter().filter_map(Option::as_ref)
 		}
 	}
 
-	impl PieceInst<'_> {
-		pub const fn pos(self) -> Pos {
-			self.pos_piece.0
-		}
-
-		pub const fn piece(self) -> Piece {
-			self.pos_piece.1
-		}
-
-		pub const fn id(self) -> usize {
-			self.id
+	impl PieceInst {
+		pub const fn new(piece: Piece, pos: Pos, id: usize) -> Self {
+			Self { piece, pos, id }
 		}
 	}
 
 	#[allow(dead_code)]
 	impl<'a> PieceInstMut<'a> {
-		pub fn pos_piece(&self) -> &(Pos, Piece) {
-			self.id_lookup[self.id].as_ref().unwrap()
-		}
-
-		pub fn pos(&self) -> &Pos {
-			&self.pos_piece().0
-		}
-
-		pub fn piece(&self) -> &Piece {
-			&self.pos_piece().1
+		pub fn inst(&self) -> &PieceInst {
+			self.pieces.id_lookup[self.id].as_ref().unwrap()
 		}
 
 		pub fn piece_mut(&mut self) -> &mut Piece {
-			&mut self.id_lookup[self.id].as_mut().unwrap().1
+			&mut self.pieces.id_lookup[self.id].as_mut().unwrap().piece
 		}
 
 		pub const fn id(&self) -> usize {
@@ -241,31 +208,23 @@ mod pieces_internals {
 		#[must_use]
 		pub fn relocate(&mut self, pos: Pos) -> bool {
 			let [to_x, to_y] = [pos.x() as usize, pos.y() as usize];
-			if self.pos_to_id[to_y][to_x].is_some() {
+			if self.pieces.pos_to_id[to_y][to_x].is_some() {
 				return false;
 			}
-			let from_pos = self.pos();
+			let from_pos = self.inst().pos;
 			let [from_x, from_y] = [from_pos.x() as usize, from_pos.y() as usize];
 
-			self.pos_to_id[from_y][from_x] = None;
-			self.pos_to_id[to_y][to_x] = Some(self.id);
+			self.pieces.pos_to_id[from_y][from_x] = None;
+			self.pieces.pos_to_id[to_y][to_x] = Some(self.id);
 
-			self.id_lookup[self.id].as_mut().unwrap().0 = pos;
+			self.pieces.id_lookup[self.id].as_mut().unwrap().pos = pos;
 			true
 		}
 
 		pub fn remove(self) {
-			let pos = *self.pos();
-			self.pos_to_id[pos.y() as usize][pos.x() as usize] = None;
-			self.id_lookup[self.id] = None;
-		}
-
-		pub fn into_shared(self) -> PieceInst<'a> {
-			let pos_piece = self.id_lookup[self.id].as_ref().unwrap();
-			PieceInst {
-				pos_piece,
-				id: self.id,
-			}
+			let pos = self.inst().pos;
+			self.pieces.pos_to_id[pos.y() as usize][pos.x() as usize] = None;
+			self.pieces.id_lookup[self.id] = None;
 		}
 	}
 }
@@ -282,13 +241,13 @@ impl Pieces {
 							output += &empty_counter.to_string();
 							empty_counter = 0;
 						}
-						if !p.piece().visible {
+						if !p.piece.visible {
 							output.push('?');
 						}
-						if p.piece().has_moved {
+						if p.piece.has_moved {
 							output.push('!');
 						}
-						output.push(p.piece().to_fen_char());
+						output.push(p.piece.to_fen_char());
 					}
 					None => empty_counter += 1,
 				}

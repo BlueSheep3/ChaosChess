@@ -25,7 +25,7 @@ fn pieces_parse_fen() {
 	expected.has_moved = true;
 	let piece = pieces
 		.get(Pos::new_const::<4, 3>())
-		.map(|p| p.piece())
+		.map(|p| p.piece)
 		.unwrap();
 	assert_eq!(piece.kind, expected.kind);
 	assert_eq!(piece.color, expected.color);
@@ -34,7 +34,7 @@ fn pieces_parse_fen() {
 	let expected = Piece::black(PieceKind::King);
 	let piece = pieces
 		.get(Pos::new_const::<4, 7>())
-		.map(|p| p.piece())
+		.map(|p| p.piece)
 		.unwrap();
 	assert_eq!(piece.kind, expected.kind);
 	assert_eq!(piece.color, expected.color);

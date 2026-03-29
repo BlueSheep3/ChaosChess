@@ -132,7 +132,7 @@ impl Board {
 
 	pub fn start_promotion(&mut self, logic_pos: logic::Pos, options: &[logic::PieceKind]) {
 		let pieces = &self.gamestate.board().pieces;
-		let mut piece = pieces.get(logic_pos).unwrap().piece();
+		let mut piece = pieces.get(logic_pos).unwrap().piece;
 		let pos = logic_pos_to_local_pos(logic_pos);
 		let vec = match piece.color {
 			logic::PieceColor::White => Vector2::new(0., -40.),
@@ -176,10 +176,10 @@ impl Board {
 		}
 
 		for piece in self.gamestate.board().pieces.unordered_inst_iter() {
-			let mut piece_node = Piece::spawn(piece.piece());
+			let mut piece_node = Piece::spawn(piece.piece);
 			self.piece_parent.add_child(&piece_node);
-			piece_node.set_position(logic_pos_to_local_pos(piece.pos()));
-			self.pieces.insert(piece.pos(), piece_node);
+			piece_node.set_position(logic_pos_to_local_pos(piece.pos));
+			self.pieces.insert(piece.pos, piece_node);
 		}
 
 		let active = self.gamestate.board().active_links();
@@ -207,13 +207,13 @@ impl Board {
 			// currently, there is no way to look inside the `is_in_check` process to see
 			// why you are in check, so this is just a temporary solution.
 			for p in self.gamestate.board().pieces.unordered_inst_iter() {
-				let piece = p.piece();
+				let piece = p.piece;
 				if piece.kind == logic::PieceKind::King
 					&& piece.color.into_player_color() == self.gamestate.get_actionable_player()
 				{
 					let mut marker_node = SquareMarker::spawn(MarkerKind::Check);
 					self.check_marker_parent.add_child(&marker_node);
-					marker_node.set_position(logic_pos_to_local_pos(p.pos()));
+					marker_node.set_position(logic_pos_to_local_pos(p.pos));
 				}
 			}
 		}
