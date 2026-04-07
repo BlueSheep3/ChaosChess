@@ -1,7 +1,9 @@
 use crate::logic::pos::Pos;
 use godot::{
-	meta::{ByValue, FromGodot, GodotConvert, ToArg, ToGodot},
+	builtin::VariantType,
+	meta::{FromGodot, GodotConvert, ToArg, ToGodot, conv::ByValue, shape::GodotShape},
 	prelude::{ConvertError, Vector2i, Vector4i},
+	register::info::ParamMetadata,
 };
 use std::{
 	fmt::{self, Debug, Display},
@@ -54,6 +56,13 @@ impl FromStr for Move {
 
 impl GodotConvert for Move {
 	type Via = Vector4i;
+
+	fn godot_shape() -> GodotShape {
+		GodotShape::Builtin {
+			variant_type: VariantType::VECTOR4I,
+			metadata: ParamMetadata::INT_IS_UINT8,
+		}
+	}
 }
 impl ToGodot for Move {
 	type Pass = ByValue;

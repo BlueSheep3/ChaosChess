@@ -1,6 +1,8 @@
 use godot::{
-	meta::{ByValue, FromGodot, GodotConvert, ToArg, ToGodot},
+	builtin::VariantType,
+	meta::{FromGodot, GodotConvert, ToArg, ToGodot, conv::ByValue, shape::GodotShape},
 	prelude::{ConvertError, Vector2i},
+	register::info::ParamMetadata,
 };
 use std::{
 	fmt::{self, Debug, Display},
@@ -141,6 +143,13 @@ impl FromStr for Pos {
 
 impl GodotConvert for Pos {
 	type Via = Vector2i;
+
+	fn godot_shape() -> GodotShape {
+		GodotShape::Builtin {
+			variant_type: VariantType::VECTOR2I,
+			metadata: ParamMetadata::INT_IS_UINT8,
+		}
+	}
 }
 impl ToGodot for Pos {
 	type Pass = ByValue;

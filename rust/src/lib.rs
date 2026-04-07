@@ -30,8 +30,9 @@ use godot::{
 
 struct RustExtension;
 
+// SAFETY: This trait requires that all non-rust code does not violate any safety guarantees.
+// Since this project uses only rust code, this is guaranteed.
 #[gdextension]
-// SAFETY: The example mentioned in `ExtensionLibrary` does this
 unsafe impl ExtensionLibrary for RustExtension {}
 
 #[derive(GodotClass)]

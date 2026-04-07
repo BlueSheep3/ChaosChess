@@ -1,4 +1,5 @@
-use rand_chacha::{ChaCha12Rng, rand_core::RngCore as _};
+use rand::Rng as _;
+use rand_chacha::ChaCha12Rng;
 use std::cmp::Ordering;
 
 #[derive(Debug, Clone)]

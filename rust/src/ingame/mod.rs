@@ -18,8 +18,8 @@ use godot::{
 	global::Key,
 	prelude::*,
 };
-use rand::RngCore as _;
-use rand_chacha::{ChaCha12Rng, rand_core::SeedableRng as _};
+use rand::{Rng as _, SeedableRng as _};
+use rand_chacha::ChaCha12Rng;
 use std::borrow::Cow::Borrowed;
 
 #[derive(GodotClass)]
