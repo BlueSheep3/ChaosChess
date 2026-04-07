@@ -209,7 +209,7 @@ impl Board {
 			for p in self.gamestate.board().pieces.unordered_inst_iter() {
 				let piece = p.piece;
 				if piece.kind == logic::PieceKind::King
-					&& piece.color.into_player_color() == self.gamestate.get_actionable_player()
+					&& piece.color.into_player_color() == self.gamestate.actionable_player()
 				{
 					let mut marker_node = SquareMarker::spawn(MarkerKind::Check);
 					self.check_marker_parent.add_child(&marker_node);

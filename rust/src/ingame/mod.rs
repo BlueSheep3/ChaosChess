@@ -251,7 +251,7 @@ impl InGame {
 				self.rules_list.bind_mut().set_can_reroll(false);
 
 				// set game end text
-				let player = self.gamestate.get_actionable_player().opposite();
+				let player = self.gamestate.actionable_player().opposite();
 				self.game_end_label
 					.set_text(&format!("{player:?} wins by Checkmate!"));
 			}
@@ -303,7 +303,7 @@ impl InGame {
 
 				if *is_end_of_turn {
 					let max_counter = self.gamestate.get_max_reroll_counter().to_string();
-					match self.gamestate.get_current_turn_player() {
+					match self.gamestate.current_turn_player() {
 						logic::PlayerColor::White => {
 							self.white_reroll_counter.set_text(&max_counter);
 						}
@@ -324,7 +324,7 @@ impl InGame {
 		self.black_reroll_counter
 			.set_text(&self.gamestate.get_reroll_counter(B).to_string());
 
-		let current_player = self.gamestate.get_current_turn_player();
+		let current_player = self.gamestate.current_turn_player();
 		self.white_turn_panel
 			.set_theme(&get_player_panel_theme(W, current_player == W));
 		self.black_turn_panel
@@ -332,7 +332,7 @@ impl InGame {
 	}
 
 	fn actionable_player_letter(&self) -> char {
-		match self.gamestate.get_actionable_player() {
+		match self.gamestate.actionable_player() {
 			logic::PlayerColor::White => 'W',
 			logic::PlayerColor::Black => 'B',
 		}

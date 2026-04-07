@@ -5,10 +5,9 @@ mod pos;
 mod rule;
 mod tests;
 
-use self::mov::{RegularMoveProp, TakingType};
 pub use self::{
 	board::Board,
-	mov::{MateState, Move, MoveProp},
+	mov::{MateState, Move},
 	piece::{Piece, PieceColor, PieceKind},
 	pos::Pos,
 	rule::{Rule, RuleSet},
@@ -177,11 +176,11 @@ impl GameState {
 		&self.rules
 	}
 
-	pub fn get_actionable_player(&self) -> PlayerColor {
+	pub fn actionable_player(&self) -> PlayerColor {
 		self.current_action().player
 	}
 
-	pub fn get_current_turn_player(&self) -> PlayerColor {
+	pub fn current_turn_player(&self) -> PlayerColor {
 		if self.turn_counter.is_multiple_of(2) {
 			PlayerColor::White
 		} else {
@@ -234,40 +233,17 @@ pub fn try_move(
 	mov: Move,
 	check_legality: bool,
 ) -> Option<(GameState, ActionResponse, WinState)> {
-	let ActionKind::Move {
-		added_on_turn_start,
-	} = gamestate.current_action().kind
-	else {
+	let ActionKind::Move { .. } = gamestate.current_action().kind else {
 		panic!("tried to move while the current action was not Move");
 	};
 
-	let player = gamestate.get_actionable_player();
+	let player = gamestate.actionable_player();
+	let (win, new_gamestate) = mov::try_valid_move(Borrowed(&gamestate), mov, &gamestate.rules)?;
 
-	let (win, board, info) =
-		mov::try_valid_move(Borrowed(&gamestate.board), mov, player, &gamestate.rules)?;
-
-	let mut gamestate = gamestate.into_owned();
-	gamestate.board = board;
+	let mut gamestate = new_gamestate;
 	gamestate.last_move = Some(mov);
 
 	gamestate.actions.remove(0);
-	if gamestate.rules.has(Rule::PawnWalkExtraMove)
-		&& info.from_piece.kind == PieceKind::Pawn
-		&& let MoveProp::Regular(RegularMoveProp { taking_type, .. }) = info.prop
-		&& let TakingType::Walk = taking_type
-		&& added_on_turn_start
-	{
-		gamestate.actions.insert(
-			0,
-			Action {
-				player,
-				kind: ActionKind::Move {
-					added_on_turn_start: false,
-				},
-			},
-		);
-		gamestate.board.push_future_link(mov.to, info.from_id, true);
-	}
 	gamestate.insert_promote_actions_at_front();
 
 	if check_legality && (win.loses(player) || mov::was_illegal(Borrowed(&gamestate), player)) {
@@ -326,7 +302,7 @@ pub fn try_reroll_rule(
 		ActionKind::Reroll { .. }
 	));
 
-	let player = gamestate.get_actionable_player();
+	let player = gamestate.actionable_player();
 
 	gamestate.rules.reroll_rule(index, &mut gamestate.rng);
 	gamestate
@@ -360,7 +336,7 @@ pub fn try_force_rule(
 		ActionKind::Reroll { .. }
 	));
 
-	let player = gamestate.get_actionable_player();
+	let player = gamestate.actionable_player();
 
 	gamestate.rules.vec[index] = rule;
 	gamestate
@@ -388,7 +364,7 @@ impl GameState {
 			self.turn_counter += 1;
 
 			self.actions = get_new_turn_actions(
-				self.get_current_turn_player(),
+				self.current_turn_player(),
 				&self.rules,
 				self.turn_counter,
 				self.max_reroll_counter,
@@ -419,11 +395,11 @@ impl GameState {
 	}
 
 	pub fn is_in_check(&self) -> bool {
-		mov::is_in_check(Borrowed(self), self.get_actionable_player())
+		mov::is_in_check(Borrowed(self), self.actionable_player())
 	}
 
 	pub fn calculate_actionable_mate_state(&self) -> MateState {
-		mov::calculate_mate_state(Borrowed(self), self.get_actionable_player())
+		mov::calculate_mate_state(Borrowed(self), self.actionable_player())
 	}
 }
 

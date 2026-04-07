@@ -5,7 +5,7 @@ use super::{
 use crate::{
 	all_pairs,
 	logic::{
-		BOARD_LEN, PlayerColor, Rule, WinState,
+		Action, ActionKind, BOARD_LEN, GameState, Rule, WinState,
 		board::{Board, PieceInst},
 		mov::Move,
 		piece::{Piece, PieceColor, PieceKind, PieceValue},
@@ -16,20 +16,11 @@ use crate::{
 use godot::prelude::Vector2i;
 use std::borrow::Cow::{self, Borrowed, Owned};
 
-#[derive(Debug, Clone)]
-pub struct MoveInfo {
-	pub prop: MoveProp,
-	pub from_piece: Piece,
-	#[allow(dead_code)]
-	pub from_id: usize,
-}
-
 pub fn try_valid_move(
-	board: Cow<Board>,
+	gamestate: Cow<GameState>,
 	mov: Move,
-	this_player: PlayerColor,
 	rules: &RuleSet,
-) -> Option<(WinState, Board, MoveInfo)> {
+) -> Option<(WinState, GameState)> {
 	// ######################
 	// # POSSIBILITY CHECKS #
 	// ######################
@@ -38,12 +29,14 @@ pub fn try_valid_move(
 		return None;
 	}
 
-	let from_piece = board.pieces.get(mov.from)?.piece;
+	let this_player = gamestate.actionable_player();
+	let from_piece = gamestate.board.pieces.get(mov.from)?.piece;
 	if this_player != from_piece.color.into_player_color() {
 		return None;
 	}
 
-	let props = possible::get_move_properties_with_exceptions(&board, mov, this_player, rules);
+	let props =
+		possible::get_move_properties_with_exceptions(&gamestate.board, mov, this_player, rules);
 	// when props is empty, this move is not possible.
 	// the code below must return None when props is empty.
 
@@ -53,8 +46,8 @@ pub fn try_valid_move(
 
 	for prop in props {
 		let x = match prop {
-			MoveProp::Castle => try_valid_castle_move(Borrowed(&board), mov, rules),
-			MoveProp::Regular(reg) => try_valid_regular_move(Borrowed(&board), mov, reg, rules),
+			MoveProp::Castle => try_valid_castle_move(Borrowed(&gamestate), mov, rules),
+			MoveProp::Regular(reg) => try_valid_regular_move(Borrowed(&gamestate), mov, reg, rules),
 		};
 		// found a valid move -> use that one and finish this action
 		if x.is_some() {
@@ -69,11 +62,12 @@ pub fn try_valid_move(
 ///
 /// - there is a piece at `mov.from`
 pub fn try_valid_regular_move(
-	board: Cow<Board>,
+	gamestate: Cow<GameState>,
 	mov: Move,
 	reg: RegularMoveProp,
 	rules: &RuleSet,
-) -> Option<(WinState, Board, MoveInfo)> {
+) -> Option<(WinState, GameState)> {
+	let board = &gamestate.board;
 	let from_inst = *board.pieces.get(mov.from).unwrap();
 	let from_piece = from_inst.piece;
 	let from_id = from_inst.id;
@@ -96,7 +90,7 @@ pub fn try_valid_regular_move(
 		return None;
 	}
 
-	if !reg.is_jumping && is_move_between_blocked(&board, mov, from_piece, rules) {
+	if !reg.is_jumping && is_move_between_blocked(board, mov, from_piece, rules) {
 		return None;
 	}
 
@@ -150,7 +144,7 @@ pub fn try_valid_regular_move(
 
 	let mut win_state = WinState::new(false, false);
 	let mut is_valid_take = false;
-	let mut mutable_board;
+	let mut mut_gamestate;
 
 	match reg.taking_type {
 		TakingType::Take { can_en_passant: _ } => {
@@ -171,42 +165,43 @@ pub fn try_valid_regular_move(
 					is_valid_take = true;
 				}
 
-				mutable_board = board.into_owned();
-				do_swap_relocation(&mut mutable_board, mov, rules);
-				if mutable_board.pieces.by_id(from_id).is_some() {
-					link_regular_move(&mut mutable_board, mov, from_id, reg, rules);
+				mut_gamestate = gamestate.into_owned();
+				do_swap_relocation(&mut mut_gamestate.board, mov, rules);
+				if mut_gamestate.board.pieces.by_id(from_id).is_some() {
+					link_regular_move(&mut mut_gamestate.board, mov, from_id, reg, rules);
 				}
 			} else {
 				if let Some(to_piece) = board.pieces.get(mov.to) {
 					// kill immediate piece
 					let to_piece = *to_piece;
-					let (new_board, new_win_state) = kill_piece(board, from_id, to_piece, rules)?;
-					mutable_board = new_board;
+					let (new_gamestate, new_win_state) =
+						kill_piece(gamestate, from_id, to_piece, rules)?;
+					mut_gamestate = new_gamestate;
 					win_state = win_state.or(new_win_state);
 					is_valid_take = true;
 				} else {
 					// when taking links, mov.to may be empty, which will be valid,
 					// if the move takes something when killing at linked positions
-					mutable_board = board.into_owned();
+					mut_gamestate = gamestate.into_owned();
 				}
 
 				// FIXME the kill_piece function may have replaced this with a
 				// different piece. in that case, this should do nothing.
 				// it currently just does the same relocation.
-				maybe_relocate_and_link_regular_move(&mut mutable_board, mov, reg, rules);
+				maybe_relocate_and_link_regular_move(&mut mut_gamestate.board, mov, reg, rules);
 			}
 
 			if rules.has(Rule::SelfExplodingTakes) {
 				for pos in mov.to.adjacent8() {
-					if let Some(piece) = mutable_board.pieces.get(pos) {
-						if piece.piece.color != from_piece.color {
+					if let Some(inst) = mut_gamestate.board.pieces.get(pos) {
+						if inst.piece.color != from_piece.color {
 							continue;
 						}
 						// this intentionally does not check is_piece_takable
 						if let Some((new_board, new_win_state)) =
-							kill_piece(Borrowed(&mutable_board), from_id, *piece, rules)
+							kill_piece(Borrowed(&mut_gamestate), from_id, *inst, rules)
 						{
-							mutable_board = new_board;
+							mut_gamestate = new_board;
 							win_state = win_state.or(new_win_state);
 							// killing here does not set is_valid_take. Otherwise you could do a
 							// pawn take to nothing, if you are next to one of your own pieces.
@@ -219,11 +214,11 @@ pub fn try_valid_regular_move(
 			if board.pieces.get(mov.to).is_some() {
 				return None;
 			}
-			mutable_board = board.into_owned();
-			maybe_relocate_and_link_regular_move(&mut mutable_board, mov, reg, rules);
+			mut_gamestate = gamestate.into_owned();
+			maybe_relocate_and_link_regular_move(&mut mut_gamestate.board, mov, reg, rules);
 		}
 	}
-	let mut board = mutable_board;
+	let mut gamestate = mut_gamestate;
 
 	// ###############################
 	// # MAYBE KILL LINKED POSITIONS #
@@ -235,7 +230,11 @@ pub fn try_valid_regular_move(
 	// about a move as doing all of these things at the same time.
 
 	if let TakingType::Take { can_en_passant } = reg.taking_type {
-		for link in board.get_active_links_at(mov.to).collect::<Vec<_>>() {
+		for link in gamestate
+			.board
+			.get_active_links_at(mov.to)
+			.collect::<Vec<_>>()
+		{
 			if link.is_en_passant && !can_en_passant {
 				continue;
 			}
@@ -246,9 +245,9 @@ pub fn try_valid_regular_move(
 			// think is a weirder and more common side effect, which this avoids.
 			// Also note that mov.from is being used, despite the piece having already moved.
 			if let Some((new_board, new_win_state)) =
-				try_linked_kill(Borrowed(&board), from_inst, link.id, rules)
+				try_linked_kill(Borrowed(&gamestate), from_inst, link.id, rules)
 			{
-				board = new_board;
+				gamestate = new_board;
 				win_state = win_state.or(new_win_state);
 				is_valid_take = true;
 			}
@@ -259,11 +258,11 @@ pub fn try_valid_regular_move(
 			($rule:expr, $x:expr, $y:expr $(,)?) => {
 				if rules.has($rule) {
 					let mirrored = Pos::from_u8($x, $y).unwrap();
-					if let Some(target) = board.pieces.get(mirrored)
-						&& let Some((new_board, new_win_state)) =
-							try_linked_kill(Borrowed(&board), from_inst, target.id, rules)
+					if let Some(target) = gamestate.board.pieces.get(mirrored)
+						&& let Some((new_gamestate, new_win_state)) =
+							try_linked_kill(Borrowed(&gamestate), from_inst, target.id, rules)
 					{
-						board = new_board;
+						gamestate = new_gamestate;
 						win_state = win_state.or(new_win_state);
 						is_valid_take = true;
 					}
@@ -288,23 +287,36 @@ pub fn try_valid_regular_move(
 		return None;
 	}
 
-	let info = MoveInfo {
-		prop: MoveProp::Regular(reg),
-		from_piece,
-		from_id,
-	};
+	if rules.has(Rule::PawnWalkExtraMove)
+		&& from_piece.kind == PieceKind::Pawn
+		&& matches!(reg.taking_type, TakingType::Walk)
+		&& matches!(
+			gamestate.current_action().kind,
+			ActionKind::Move {
+				added_on_turn_start: true,
+			},
+		) {
+		let move_action = Action {
+			player: gamestate.actionable_player(),
+			kind: ActionKind::Move {
+				added_on_turn_start: false,
+			},
+		};
+		gamestate.actions.insert(1, move_action);
+		gamestate.board.push_future_link(mov.to, from_id, true);
+	}
 
-	Some((win_state, board, info))
+	Some((win_state, gamestate))
 }
 
 pub fn try_valid_castle_move(
-	mut board: Cow<Board>,
+	mut gamestate: Cow<GameState>,
 	mov: Move,
 	rules: &RuleSet,
-) -> Option<(WinState, Board, MoveInfo)> {
+) -> Option<(WinState, GameState)> {
 	debug_assert!(super::get_straight_dir(mov.delta()).is_some());
 
-	let from_inst = board.pieces.get(mov.from).unwrap();
+	let from_inst = gamestate.board.pieces.get(mov.from).unwrap();
 	let from_piece = from_inst.piece;
 	let from_id = from_inst.id;
 	let dir = mov.delta().sign();
@@ -315,7 +327,7 @@ pub fn try_valid_castle_move(
 	// # ROOK MOVE #
 	// #############
 
-	let rook = get_castle_rook(&board, mov, from_piece.color, rules)?;
+	let rook = get_castle_rook(&gamestate.board, mov, from_piece.color, rules)?;
 	let rook_from_pos = rook.pos;
 	let rook_to_pos = mov.to.strict_add([-dir.x, -dir.y]);
 
@@ -326,8 +338,8 @@ pub fn try_valid_castle_move(
 			is_jumping: true,
 			en_passant_trail: false,
 		};
-		let (w, b, _) = try_valid_regular_move(board, rook_mov, reg, rules)?;
-		board = Owned(b);
+		let (w, g) = try_valid_regular_move(gamestate, rook_mov, reg, rules)?;
+		gamestate = Owned(g);
 		win_state = win_state.or(w);
 	}
 
@@ -336,7 +348,8 @@ pub fn try_valid_castle_move(
 	// #########################
 
 	// ensure that the king is still here
-	if board
+	if gamestate
+		.board
 		.pieces
 		.by_id(from_id)
 		.is_none_or(|king| king.pos != mov.from)
@@ -350,19 +363,18 @@ pub fn try_valid_castle_move(
 		is_jumping: true,
 		en_passant_trail: false,
 	};
-	let (w, b, mut i) = try_valid_regular_move(board, mov, reg, rules)?;
-	let mut board = b;
+	let (w, g) = try_valid_regular_move(gamestate, mov, reg, rules)?;
+	let mut gamestate = g;
 	win_state = win_state.or(w);
-	i.prop = MoveProp::Castle;
 
 	// place links
 	let mut pos = mov.from;
 	while pos != mov.to {
-		board.push_future_link(pos, from_id, false);
+		gamestate.board.push_future_link(pos, from_id, false);
 		pos = pos.strict_add([dir.x, dir.y]);
 	}
 
-	Some((win_state, board, i))
+	Some((win_state, gamestate))
 }
 
 fn do_swap_relocation(board: &mut Board, mov: Move, rules: &RuleSet) {
@@ -441,19 +453,19 @@ fn link_regular_move(
 // Note that there are basically no guarantees that any of the attacker information has
 // in relation to the board state. For example the attacker might not even exist anymore.
 fn try_linked_kill(
-	board: Cow<Board>,
+	gamestate: Cow<GameState>,
 	attacker: PieceInst,
 	target_id: usize,
 	rules: &RuleSet,
-) -> Option<(Board, WinState)> {
-	let target = *board.pieces.by_id(target_id)?;
+) -> Option<(GameState, WinState)> {
+	let target = *gamestate.board.pieces.by_id(target_id)?;
 
 	if !is_piece_takable(attacker, target, rules) {
 		return None;
 	}
 
-	if let Some((b, w)) = kill_piece(board, attacker.id, target, rules) {
-		Some((b, w))
+	if let Some((g, w)) = kill_piece(gamestate, attacker.id, target, rules) {
+		Some((g, w))
 	} else {
 		None
 	}
@@ -477,19 +489,19 @@ fn is_piece_takable(attacker: PieceInst, victim: PieceInst, rules: &RuleSet) -> 
 /// then the space at `X` will be empty in the returned [`Board`].
 #[must_use]
 fn kill_piece(
-	board: Cow<Board>,
+	gamestate: Cow<GameState>,
 	attacker_id: usize,
 	victim: PieceInst,
 	rules: &RuleSet,
-) -> Option<(Board, WinState)> {
-	debug_assert!(board.pieces.by_id(victim.id).is_some());
+) -> Option<(GameState, WinState)> {
+	debug_assert!(gamestate.board.pieces.by_id(victim.id).is_some());
 
 	if rules.has(Rule::ImmortalPawns) && victim.piece.kind == PieceKind::Pawn {
 		return None;
 	}
 
 	let mut attacker_should_die = false;
-	if let Some(attacker) = board.pieces.by_id(attacker_id) {
+	if let Some(attacker) = gamestate.board.pieces.by_id(attacker_id) {
 		let [a, v] = [*attacker, victim];
 		if rules.has(Rule::LethalTakeHigherValue) && a.get_value(rules) < v.get_value(rules) {
 			attacker_should_die = true;
@@ -506,25 +518,26 @@ fn kill_piece(
 		(true, PieceColor::Black) => WinState::new(false, true),
 	};
 
-	let mut board = board.into_owned();
-	board
+	let mut gamestate = gamestate.into_owned();
+	gamestate
+		.board
 		.pieces
 		.by_id_mut(victim.id)
 		.expect("victim_id should be the id of a piece on this board")
 		.remove();
 
-	if attacker_should_die && let Some(attacker) = board.pieces.by_id(attacker_id) {
+	if attacker_should_die && let Some(attacker) = gamestate.board.pieces.by_id(attacker_id) {
 		// using usize::MAX so that the attacker doesnt have an attacker
-		let result = kill_piece(Borrowed(&board), usize::MAX, *attacker, rules);
+		let result = kill_piece(Borrowed(&gamestate), usize::MAX, *attacker, rules);
 		// the kill may fail (ex. if the piece is immortal), but this is fine.
 		// there are no spaces we need to be empty, so we can just continue if this happens.
-		if let Some((new_board, new_win_state)) = result {
-			board = new_board;
+		if let Some((new_gamestate, new_win_state)) = result {
+			gamestate = new_gamestate;
 			win_state = win_state.or(new_win_state);
 		}
 	}
 
-	Some((board, win_state))
+	Some((gamestate, win_state))
 }
 
 /// # Assumptions
@@ -574,8 +587,8 @@ fn get_castle_rook<'a>(
 	let mut pos = mov.from;
 	loop {
 		pos = pos.add([dir.x, dir.y])?;
-		if let Some(piece) = board.pieces.get(pos) {
-			return can_castle_with_piece(king_color, piece.piece, rules).then_some(piece);
+		if let Some(inst) = board.pieces.get(pos) {
+			return can_castle_with_piece(king_color, inst.piece, rules).then_some(inst);
 		}
 	}
 }

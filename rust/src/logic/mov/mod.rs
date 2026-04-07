@@ -4,10 +4,10 @@ mod types;
 mod valid;
 
 pub use legal::{MateState, calculate_mate_state, is_in_check, was_illegal};
+#[allow(unused)] // used in tests
 pub use possible::{MoveProp, RegularMoveProp, TakingType};
 pub use types::Move;
-#[allow(unused)]
-pub use valid::{MoveInfo, try_valid_move};
+pub use valid::try_valid_move;
 
 use super::{GameState, Pos};
 use crate::logic::{
@@ -26,7 +26,7 @@ pub fn get_all_moves_from(
 ) -> Vec<(Pos, bool)> {
 	let mut to_positions = Vec::new();
 
-	let this_player = gamestate.get_actionable_player();
+	let this_player = gamestate.actionable_player();
 
 	// PERF this is a very lazy approach of just iterating over all positions
 	// you should replace this with something that actually understands how pieces move

@@ -109,7 +109,7 @@ fn action_sequence(
 	for (i, check) in checks.into_iter().enumerate() {
 		match &check {
 			Check::Action(color, action, response, should_succeed) => {
-				let c = gamestate.get_actionable_player();
+				let c = gamestate.actionable_player();
 				assert_eq!(c, *color, "incorrect color at check {i}");
 
 				match do_action(Borrowed(&gamestate), action, i, check_legality) {

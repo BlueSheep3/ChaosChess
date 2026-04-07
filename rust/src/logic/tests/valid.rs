@@ -2,12 +2,8 @@
 //! but they might still check legality, simply because that sequence
 //! of moves happens to be legal.
 
-use crate::logic::{
-	MoveProp,
-	mov::{RegularMoveProp, TakingType},
-};
-
 use super::prelude::*;
+use crate::logic::mov::{MoveProp, RegularMoveProp, TakingType};
 
 #[test]
 fn standard_pieces_fen() {
