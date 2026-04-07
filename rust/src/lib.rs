@@ -1,3 +1,7 @@
+// Copyright (C) 2026, Arne Daude
+// SPDX-License-Identifier: GPL-3.0-or-later
+// This file is part of 'Chaos Chess': https://github.com/BlueSheep3/ChaosChess
+
 #![forbid(unsafe_op_in_unsafe_fn)]
 #![forbid(clippy::multiple_unsafe_ops_per_block)]
 #![deny(clippy::undocumented_unsafe_blocks)]

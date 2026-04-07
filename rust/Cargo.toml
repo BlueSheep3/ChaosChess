@@ -4,6 +4,8 @@ version = "0.0.0"
 edition = "2024"
 rust-version = "1.94"
 authors = ["BlueSheep3"]
+license = "GPL-3.0-or-later"
+repository = "https://github.com/BlueSheep3/ChaosChess"
 
 [lib]
 crate-type = ["cdylib"]

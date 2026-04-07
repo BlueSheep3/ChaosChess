@@ -1,3 +1,7 @@
+// Copyright (C) 2026, Arne Daude
+// SPDX-License-Identifier: GPL-3.0-or-later
+// This file is part of 'Chaos Chess': https://github.com/BlueSheep3/ChaosChess
+
 use super::prelude::*;
 
 #[test]
@@ -1032,10 +1036,6 @@ fn game10() {
 			A(W, Reroll(2, MoveAtLeast3ManhattenDist), New, true),
 			F("!r7/1!k1?!K4/7!N/8/8/8/8/R7"),
 			C(false),
-			// TODO make it so when you reroll a rule and it immedeatly gives you
-			// a stalemate, that the rule will be rerolled again.
-			// what happens if all rules give you a stalemate?
-			// reroll at most twice?
 			M(MateState::Stalemate),
 		]),
 	);

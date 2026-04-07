@@ -1,3 +1,7 @@
+// Copyright (C) 2026, Arne Daude
+// SPDX-License-Identifier: GPL-3.0-or-later
+// This file is part of 'Chaos Chess': https://github.com/BlueSheep3/ChaosChess
+
 use crate::logic::{self, PlayerColor};
 use godot::{
 	classes::{Control, HBoxContainer, IScrollContainer, Label, PanelContainer, ScrollContainer},
