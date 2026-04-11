@@ -27,7 +27,6 @@
     naersk,
     ...
   }:
-  # https://flake.parts/
     flake-parts.lib.mkFlake {inherit inputs;} {
       systems = [
         "x86_64-linux"
@@ -50,7 +49,14 @@
         # includes export templates other than just native
         godot-export-templates = pkgs.godotPackages_4_6.export-templates-bin;
 
-        naersk-native = pkgs.callPackage naersk {};
+        ###############################################################################
+        #                               NATIVE / LINUX                                #
+        ###############################################################################
+
+        naersk-native = pkgs.callPackage naersk {
+          cargo = inputs'.fenix.packages.complete.toolchain;
+          rustc = inputs'.fenix.packages.complete.toolchain;
+        };
         rustext-native = naersk-native.buildPackage {
           name = "${name}-rustext";
           src = ./rust;
@@ -103,6 +109,10 @@
           '';
         };
 
+        ###############################################################################
+        #                                   ANDROID                                   #
+        ###############################################################################
+
         platformVersion = "35";
         systemImageType = "default";
         androidEnv = pkgs.androidenv.override {licenseAccepted = true;};
@@ -129,8 +139,8 @@
         android-sdk = pkgs.android-studio.withSdk androidComp.androidsdk;
         android-toolchain = with inputs'.fenix.packages;
           combine [
-            stable.toolchain
-            targets.aarch64-linux-android.stable.rust-std
+            complete.toolchain
+            targets.aarch64-linux-android.latest.rust-std
           ];
         naersk-android = pkgs.callPackage naersk {
           cargo = android-toolchain;
@@ -164,7 +174,7 @@
           }";
         };
         game-android = pkgs.stdenv.mkDerivation {
-          pname = name;
+          pname = "${name}-android";
           inherit version;
           src = ./godot;
 
@@ -244,7 +254,120 @@
             ]
           }";
         };
+
+        ###############################################################################
+        #                                WEB ASSEMBLY                                 #
+        ###############################################################################
+
+        wasm-toolchain = with inputs'.fenix.packages;
+          combine [
+            complete.toolchain
+            targets.wasm32-unknown-emscripten.latest.rust-std
+          ];
+        naersk-wasm = pkgs.callPackage naersk {
+          cargo = wasm-toolchain;
+          rustc = wasm-toolchain;
+        };
+        rustext-wasm-tar-no-threads = naersk-wasm.buildPackage {
+          name = "${name}-rustext-wasm-tar-no-threads";
+          src = ./rust;
+          copyTarget = true;
+
+          nativeBuildInputs = [
+            pkgs.emscripten
+            godot
+            pkgs.llvmPackages.clang-unwrapped.lib
+          ];
+
+          LIBCLANG_PATH = "${pkgs.llvmPackages.clang-unwrapped.lib}/lib";
+
+          # add in the dependencies of std to be able to build it (with -Zbuild-std)
+          # https://github.com/nix-community/naersk/issues/146#issuecomment-2176827359
+          additionalCargoLock = "${inputs'.fenix.packages.complete.rust-src}/lib/rustlib/src/rust/library/Cargo.lock";
+
+          # during this build godot will be called, which needs a home
+          cargoBuild = oldCmd: ''export HOME="$(mktemp -d)"; cargo build --no-default-features --features=wasm,nothreads -Zbuild-std --target=wasm32-unknown-emscripten --release'';
+        };
+        rustext-wasm-no-threads = pkgs.stdenv.mkDerivation {
+          name = "${name}-rustext-wasm-no-threads";
+          src = "${rustext-wasm-tar-no-threads}";
+          nativeBuildInputs = [pkgs.zstd];
+
+          installPhase = ''
+            tar -xf "$src/target.tar.zst"
+            mkdir -p "$out/lib"
+            mv 'target/wasm32-unknown-emscripten/release/rustext.wasm' "$out/lib/rustext.wasm"
+          '';
+        };
+        game-wasm-no-threads = pkgs.stdenv.mkDerivation {
+          pname = "${name}-wasm-no-threads";
+          inherit version;
+          src = ./godot;
+
+          nativeBuildInputs = [
+            rustext-wasm-no-threads
+            rustext-native
+            godot
+            godot-export-templates
+          ];
+
+          buildPhase = ''
+            runHook preBuild
+
+            mkdir -p "godot"
+            shopt -s extglob
+            mv !(godot) "godot"
+            shopt -u extglob
+
+            # godot requires a debug version of the native library to use before exporting
+            mkdir -p 'rust/target/wasm32-unknown-emscripten/release' 'rust/target/debug'
+            ln -s '${rustext-native}/lib/librustext.so' 'rust/target/debug/librustext.so'
+            ln -s '${rustext-wasm-no-threads}/lib/rustext.wasm' 'rust/target/wasm32-unknown-emscripten/release/rustext.wasm'
+
+            export HOME="$(mktemp -d)"
+            mkdir -p "$HOME/.local/share/godot/"
+            ln -s '${godot-export-templates}/share/godot/export_templates' "$HOME/.local/share/godot/"
+            mkdir -p export
+
+            # there is some really weird crash here that happens when godot closes
+            # this causes this step to fail, even though godot actually does export the game
+            godot --headless --path 'godot' --export-release 'Web' '../export/${name}.html' 2>stderr || true
+            grep 'handle_crash: Program crashed with signal 11' stderr
+
+            runHook postBuild
+          '';
+
+          installPhase = ''
+            runHook preInstall
+            install -D -m 644 -t "$out/libexec" "export/${name}.apple-touch-icon.png"
+            install -D -m 644 -t "$out/libexec" "export/${name}.audio.position.worklet.js"
+            install -D -m 644 -t "$out/libexec" "export/${name}.audio.worklet.js"
+            install -D -m 644 -t "$out/libexec" "export/${name}.html"
+            install -D -m 644 -t "$out/libexec" "export/${name}.icon.png"
+            install -D -m 644 -t "$out/libexec" "export/${name}.js"
+            install -D -m 644 -t "$out/libexec" "export/${name}.pck"
+            install -D -m 644 -t "$out/libexec" "export/${name}.png"
+            install -D -m 644 -t "$out/libexec" "export/${name}.side.wasm"
+            install -D -m 644 -t "$out/libexec" "export/${name}.wasm"
+            install -D -m 644 -t "$out/libexec" "export/rustext.wasm"
+            runHook postInstall
+          '';
+        };
+        devshell-wasm-rust-only = pkgs.mkShell {
+          name = "dev-rustext-wasm";
+
+          buildInputs = [
+            pkgs.emscripten
+            pkgs.llvmPackages.clang-unwrapped.lib
+          ];
+
+          LIBCLANG_PATH = "${pkgs.llvmPackages.clang-unwrapped.lib}/lib";
+        };
       in {
+        ###############################################################################
+        #                       OUTPUT PACKAGES AND DEV-SHELLS                        #
+        ###############################################################################
+
         # only required for android
         _module.args.pkgs = import self.inputs.nixpkgs {
           inherit system;
@@ -252,16 +375,23 @@
           config.android_sdk.accept_license = true;
         };
 
-        packages.rustext = rustext-native;
-        packages.rustext-android = rustext-android;
-        packages.rustext-wasm = throw "TODO";
-        packages.game = game-linux;
-        packages.game-android = game-android;
-        packages.game-wasm = throw "TODO";
+        packages = {
+          rustext = rustext-native;
+          rustext-android = rustext-android;
+          rustext-wasm-no-threads = rustext-wasm-no-threads;
+          rustext-wasm-threads = throw "TODO";
+          game = game-linux;
+          game-android = game-android;
+          game-wasm-no-threads = game-wasm-no-threads;
+          game-wasm-threads = throw "TODO";
+        };
 
-        # a dev shell specifically for building the rustext for android
+        # a dev shell specifically for building the rustext
         # does not include any tooling for godot
-        devShells.android-rust-only = devshell-android-rust-only;
+        devShells = {
+          android-rust-only = devshell-android-rust-only;
+          wasm-rust-only = devshell-wasm-rust-only;
+        };
       };
     };
 }

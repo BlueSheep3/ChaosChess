@@ -11,6 +11,9 @@ repository = "https://github.com/BlueSheep3/ChaosChess"
 crate-type = ["cdylib"]
 
 [features]
+default = [
+	"godot/api-4-6"
+]
 # you must enable this feature when compiling to android
 android = [
 	# there is currently a bug that requires this feature to be enabled:
@@ -18,7 +21,9 @@ android = [
 	"godot/experimental-threads",
 ]
 # you must enable this feature when compiling to web assembly
+# requires --no-default-features due to conflicting godot api version
 wasm = [
+	"godot/api-custom",
 	"godot/experimental-wasm",
 	"godot/lazy-function-tables",
 ]
@@ -27,11 +32,8 @@ wasm = [
 nothreads = ["godot/experimental-wasm-nothreads"]
 
 
-[dependencies.godot]
-version = "0.5"
-features = ["api-4-6"]
-
 [dependencies]
+godot = "0.5"
 rand = "0.10"
 rand_chacha = "0.10"
 thiserror = "2"
