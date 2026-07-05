@@ -1,5 +1,5 @@
 # this flake is from:
-# https://github.com/BlueSheep3/GodotRustTemplate/blob/6a465d8aaac74d4df5cba6f4b95012fbe29e839e/flake.nix
+# https://github.com/BlueSheep3/GodotRustTemplate/blob/7f3270a497d3e581e7fedee5b228fea635032c87/flake.nix
 #
 # the android part of this flake is based on:
 # https://woile.dev/blog/android-apps-with-slint-on-nixos.html
@@ -54,6 +54,19 @@
           if depends-on-blender
           then [blender]
           else [];
+
+        extract-target-dir = tarpkg: targetname: dir: libname:
+          pkgs.stdenv.mkDerivation {
+            name = "${name}-rustext-${targetname}";
+            src = "${tarpkg}";
+            nativeBuildInputs = [pkgs.zstd];
+
+            installPhase = ''
+              tar -xf "$src/target.tar.zst"
+              mkdir -p "$out/lib"
+              mv '${dir}/${libname}' "$out/lib/${libname}"
+            '';
+          };
 
         ###############################################################################
         #                               NATIVE / LINUX                                #
@@ -131,6 +144,101 @@
         };
 
         ###############################################################################
+        #                                   WINDOWS                                   #
+        ###############################################################################
+
+        win-toolchain = with inputs'.fenix.packages;
+          combine [
+            complete.toolchain
+            targets.x86_64-pc-windows-gnu.latest.rust-std
+          ];
+        naersk-win = pkgs.callPackage naersk {
+          cargo = win-toolchain;
+          rustc = win-toolchain;
+        };
+        rustext-tar-win = naersk-win.buildPackage {
+          name = "${name}-win-rustext";
+          src = ./rust;
+          copyTarget = true;
+
+          strictDeps = true;
+          depsBuildBuild = [pkgs.pkgsCross.mingwW64.stdenv.cc];
+          buildInputs = [pkgs.pkgsCross.mingwW64.windows.pthreads];
+
+          CARGO_BUILD_TARGET = "x86_64-pc-windows-gnu";
+          CARGO_BUILD_RUSTFLAGS = [
+            "-L"
+            "native=${pkgs.pkgsCross.mingwW64.windows.pthreads}/lib"
+          ];
+        };
+        rustext-win =
+          extract-target-dir
+          rustext-tar-win "win"
+          "target/x86_64-pc-windows-gnu/release" "rustext.dll";
+        game-win = pkgs.stdenv.mkDerivation {
+          pname = "${name}-win";
+          inherit version;
+          src = ./godot;
+
+          nativeBuildInputs =
+            [
+              rustext-win
+              rustext-native
+              godot
+              godot-export-templates
+            ]
+            ++ maybe-blender-list;
+
+          buildPhase = ''
+            runHook preBuild
+
+            mkdir -p "godot"
+            shopt -s extglob
+            mv !(godot) "godot"
+            shopt -u extglob
+
+            # godot requires a debug version of the native library to use before exporting
+            # unlike other targets, the win export expects the library to be directly in release
+            mkdir -p 'rust/target/release' 'rust/target/debug'
+            ln -s '${rustext-native}/lib/librustext.so' 'rust/target/debug/librustext.so'
+            ln -s '${rustext-win}/lib/rustext.dll' 'rust/target/release/rustext.dll'
+
+            export HOME="$(mktemp -d)"
+            mkdir -p "$HOME/.local/share/godot/"
+            ln -s '${godot-export-templates}/share/godot/export_templates' "$HOME/.local/share/godot/"
+
+            ${
+              if depends-on-blender
+              then ''
+                mkdir -p "$HOME/.config/godot/"
+                cat >"$HOME/.config/godot/editor_settings-4.6.tres" <<EOF
+                [gd_resource type="EditorSettings" format=3]
+                [resource]
+                filesystem/import/blender/blender_path = "${blender}/bin/blender"
+                EOF
+              ''
+              else ""
+            }
+
+            mkdir -p export
+            # there is some really weird crash here that happens when godot closes
+            # this causes this step to fail, even though godot actually does export the game
+            # it seems to sometimes happen, and sometimes not, so i can't check for it here
+            godot --headless --path 'godot' --export-release 'Windows x86_64' '../export/${name}.exe' || true
+
+            runHook postBuild
+          '';
+
+          installPhase = ''
+            runHook preInstall
+            install -D -m 755 -t "$out/libexec" "export/${name}.exe"
+            install -D -m 644 -t "$out/libexec" "export/${name}.pck"
+            install -D -m 644 -t "$out/libexec" "export/rustext.dll"
+            runHook postInstall
+          '';
+        };
+
+        ###############################################################################
         #                                   ANDROID                                   #
         ###############################################################################
 
@@ -167,7 +275,7 @@
           cargo = android-toolchain;
           rustc = android-toolchain;
         };
-        rustext-android = naersk-android.buildPackage {
+        rustext-tar-android = naersk-android.buildPackage {
           name = "${name}-android-rustext";
           src = ./rust;
           copyTarget = true;
@@ -194,6 +302,10 @@
             ]
           }";
         };
+        rustext-android =
+          extract-target-dir
+          rustext-tar-android "android"
+          "target/release/apk/lib/arm64-v8a" "librustext.so";
         game-android = pkgs.stdenv.mkDerivation {
           pname = "${name}-android";
           inherit version;
@@ -225,10 +337,7 @@
             # godot requires a debug version of the native library to use before exporting
             mkdir -p 'rust/target/aarch64-linux-android/debug' 'rust/target/debug'
             ln -s '${rustext-native}/lib/librustext.so' 'rust/target/debug/librustext.so'
-            cd rust
-            tar -xf '${rustext-android}/target.tar.zst' 'target/release/apk/lib/arm64-v8a/librustext.so'
-            ln -s '../../release/apk/lib/arm64-v8a/librustext.so' 'target/aarch64-linux-android/debug/librustext.so'
-            cd ..
+            ln -s '${rustext-android}/lib/librustext.so' 'rust/target/aarch64-linux-android/debug/librustext.so'
 
             export HOME="$(mktemp -d)"
             mkdir -p "$HOME/.local/share/godot/"
@@ -296,8 +405,8 @@
           cargo = wasm-toolchain;
           rustc = wasm-toolchain;
         };
-        rustext-wasm-tar-no-threads = naersk-wasm.buildPackage {
-          name = "${name}-rustext-wasm-tar-no-threads";
+        rustext-tar-wasm-no-threads = naersk-wasm.buildPackage {
+          name = "${name}-rustext-tar-wasm-no-threads";
           src = ./rust;
           copyTarget = true;
 
@@ -316,17 +425,10 @@
           # during this build godot will be called, which needs a home
           cargoBuild = oldCmd: ''export HOME="$(mktemp -d)"; cargo build --no-default-features --features=wasm,nothreads -Zbuild-std --target=wasm32-unknown-emscripten --release'';
         };
-        rustext-wasm-no-threads = pkgs.stdenv.mkDerivation {
-          name = "${name}-rustext-wasm-no-threads";
-          src = "${rustext-wasm-tar-no-threads}";
-          nativeBuildInputs = [pkgs.zstd];
-
-          installPhase = ''
-            tar -xf "$src/target.tar.zst"
-            mkdir -p "$out/lib"
-            mv 'target/wasm32-unknown-emscripten/release/rustext.wasm' "$out/lib/rustext.wasm"
-          '';
-        };
+        rustext-wasm-no-threads =
+          extract-target-dir
+          rustext-tar-wasm-no-threads "wasm-no-threads"
+          "target/wasm32-unknown-emscripten/release" "rustext.wasm";
         game-wasm-no-threads = pkgs.stdenv.mkDerivation {
           pname = "${name}-wasm-no-threads";
           inherit version;
@@ -414,6 +516,7 @@
         game-all = pkgs.runCommand "${name}-all" {} ''
           mkdir -p "$out"
           ln -s "${game-linux}/libexec" "$out/linux"
+          ln -s "${game-win}/libexec" "$out/win"
           ln -s "${game-android}/libexec" "$out/android"
           ln -s "${game-wasm-no-threads}/libexec" "$out/web"
         '';
@@ -432,10 +535,12 @@
         packages = {
           inherit
             rustext-native
+            rustext-win
             rustext-android
             rustext-wasm-no-threads
             # rustext-wasm-threads
             game-linux
+            game-win
             game-android
             game-wasm-no-threads
             # game-wasm-threads
